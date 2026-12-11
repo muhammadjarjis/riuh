@@ -6,14 +6,18 @@ import { questions, quizzes } from './schema';
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 const questionRows = (quizId: string, input: QuizInput) =>
-  input.questions.map((q, position) => ({
-    quizId,
-    position,
-    type: q.type,
-    prompt: q.prompt,
-    payload: { options: q.options, correctIndex: q.correctIndex },
-    timeLimitMs: q.timeLimitMs,
-  }));
+  input.questions.map((q, position) => {
+    // shortcut: only multiple choice persists until Task 3 maps the other types
+    if (q.type !== 'multiple_choice') throw new Error(`Saving ${q.type} questions is not supported yet`);
+    return {
+      quizId,
+      position,
+      type: q.type,
+      prompt: q.prompt,
+      payload: { options: q.options, correctIndex: q.correctIndex },
+      timeLimitMs: q.timeLimitMs,
+    };
+  });
 
 const ownedBy = (ownerId: string, quizId: string) =>
   and(eq(quizzes.id, quizId), eq(quizzes.ownerId, ownerId));
@@ -48,7 +52,7 @@ export const getQuiz = async (
     id: quiz.id,
     title: quiz.title,
     questions: rows.map((r) => ({
-      type: 'multiple_choice',
+      type: 'multiple_choice' as const,
       prompt: r.prompt,
       options: r.payload.options,
       correctIndex: r.payload.correctIndex,

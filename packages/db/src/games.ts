@@ -1,5 +1,5 @@
 import { and, count, desc, eq } from 'drizzle-orm';
-import { rankPlayers, type Quiz } from '@riuh/shared';
+import { rankPlayers, type AnswerValue, type Quiz } from '@riuh/shared';
 import type { Db } from './client';
 import { answers, gamePlayers, games, quizzes } from './schema';
 
@@ -12,7 +12,7 @@ export type FinishedGameInput = {
     endedAt: number;
     questionsPlayed: number;
     players: Array<{ id: string; nickname: string; score: number; totalAnswerMs: number }>;
-    answers: Array<{ questionIndex: number; playerId: string; choice: number; receivedAt: number; points: number }>;
+    answers: Array<{ questionIndex: number; playerId: string; value: AnswerValue; receivedAt: number; points: number }>;
   };
 };
 
@@ -58,7 +58,7 @@ export const saveFinishedGame = (db: Db, { hostId, quizId, quiz, result }: Finis
               gameId: game.id,
               questionIndex: a.questionIndex,
               gamePlayerId: ids.get(a.playerId)!,
-              value: { choice: a.choice },
+              value: a.value,
               receivedAt: new Date(a.receivedAt),
               points: a.points,
             },
@@ -78,8 +78,14 @@ export const getGame = async (db: Db, hostId: string, gameId: string) => {
   const players = await db.select().from(gamePlayers).where(eq(gamePlayers.gameId, gameId));
   const rows = await db.select().from(answers).where(eq(answers.gameId, gameId));
   const perQuestion = game.quiz.questions.slice(0, game.questionsPlayed).map((q, i) => {
+    // shortcut: non-multiple-choice reveals come with Task 3
+    if (q.type !== 'multiple_choice') return { counts: [] as number[], correctIndex: -1 };
     const counts = q.options.map(() => 0);
-    for (const a of rows) if (a.questionIndex === i) counts[(a.value as { choice: number }).choice]++;
+    for (const a of rows) {
+      if (a.questionIndex !== i) continue;
+      const v = a.value as { kind?: string; index?: number; choice?: number }; // step-2 rows are `{ choice }`
+      counts[v.kind === 'choice' ? v.index! : v.choice!]++;
+    }
     return { counts, correctIndex: q.correctIndex };
   });
   return {

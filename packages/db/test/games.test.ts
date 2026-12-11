@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { demoQuiz } from '@riuh/shared';
-import { createQuiz, deleteQuiz, getGame, getQuiz, listGames, saveFinishedGame, updateQuiz, user, games, type Db } from '../src/index';
+import { createQuiz, deleteQuiz, getGame, getQuiz, listGames, saveFinishedGame, updateQuiz, type FinishedGameInput, user, games, type Db } from '../src/index';
 import { createTestDb } from './helpers';
 
 let db: Db;
@@ -14,7 +14,8 @@ beforeEach(async () => {
   quizId = await createQuiz(db, 'u1', demoQuiz);
 });
 
-const result = {
+const q0 = demoQuiz.questions[0] as Extract<(typeof demoQuiz.questions)[number], { type: 'multiple_choice' }>;
+const result: FinishedGameInput['result'] = {
   startedAt: 1_000_000,
   endedAt: 1_090_000,
   questionsPlayed: 2,
@@ -25,9 +26,9 @@ const result = {
     { id: 'p4', nickname: 'Idle', score: 0, totalAnswerMs: 0 },
   ],
   answers: [
-    { questionIndex: 0, playerId: 'p1', choice: (demoQuiz.questions[0].correctIndex + 1) % 4, receivedAt: 1_003_000, points: 0 },
-    { questionIndex: 0, playerId: 'p3', choice: demoQuiz.questions[0].correctIndex, receivedAt: 1_002_000, points: 900 },
-    { questionIndex: 1, playerId: 'p2', choice: 0, receivedAt: 1_050_000, points: 500 },
+    { questionIndex: 0, playerId: 'p1', value: { kind: 'choice', index: (q0.correctIndex + 1) % 4 }, receivedAt: 1_003_000, points: 0 },
+    { questionIndex: 0, playerId: 'p3', value: { kind: 'choice', index: q0.correctIndex }, receivedAt: 1_002_000, points: 900 },
+    { questionIndex: 1, playerId: 'p2', value: { kind: 'choice', index: 0 }, receivedAt: 1_050_000, points: 500 },
   ],
 };
 const save = () => saveFinishedGame(db, { hostId: 'u1', quizId, quiz: demoQuiz, result });
@@ -47,9 +48,9 @@ describe('games', () => {
     expect(g.startedAt).toEqual(new Date(1_000_000));
     expect(g.endedAt).toEqual(new Date(1_090_000));
     expect(g.perQuestion).toHaveLength(2);
-    expect(g.perQuestion[0].counts).toHaveLength(demoQuiz.questions[0].options.length);
-    expect(g.perQuestion[0].counts[(demoQuiz.questions[0].correctIndex + 1) % 4]).toBe(1);
-    expect(g.perQuestion[0].counts[demoQuiz.questions[0].correctIndex]).toBe(1);
+    expect(g.perQuestion[0].counts).toHaveLength(q0.options.length);
+    expect(g.perQuestion[0].counts[(q0.correctIndex + 1) % 4]).toBe(1);
+    expect(g.perQuestion[0].counts[q0.correctIndex]).toBe(1);
     expect(g.perQuestion[1].counts[0]).toBe(1);
   });
 
