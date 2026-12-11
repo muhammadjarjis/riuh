@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq } from 'drizzle-orm';
+import { and, asc, count, desc, eq, sql } from 'drizzle-orm';
 import type { Quiz, QuizInput } from '@riuh/shared';
 import type { Db } from './client';
 import { questions, quizzes } from './schema';
@@ -30,7 +30,7 @@ export const listQuizzes = (db: Db, ownerId: string) =>
     .leftJoin(questions, eq(questions.quizId, quizzes.id))
     .where(eq(quizzes.ownerId, ownerId))
     .groupBy(quizzes.id)
-    .orderBy(desc(quizzes.updatedAt));
+    .orderBy(desc(quizzes.updatedAt), desc(quizzes.createdAt));
 
 export const getQuiz = async (
   db: Db,
@@ -71,7 +71,7 @@ export const updateQuiz = (db: Db, ownerId: string, quizId: string, input: QuizI
   db.transaction(async (tx: Tx) => {
     const updated = await tx
       .update(quizzes)
-      .set({ title: input.title, updatedAt: new Date() })
+      .set({ title: input.title, updatedAt: sql`now()` })
       .where(ownedBy(ownerId, quizId))
       .returning({ id: quizzes.id });
     if (updated.length === 0) return false;
