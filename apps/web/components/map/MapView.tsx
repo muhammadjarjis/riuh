@@ -2,6 +2,7 @@
 
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef, useState } from 'react';
+import { normalizeLng } from '@/lib/play';
 
 export type LatLng = { lat: number; lng: number };
 
@@ -24,7 +25,8 @@ const STYLE_TIMEOUT_MS = 8000;
 /** Only 'crosshair' mode is implemented; pins, target, rings, view and pick are reserved for the reveal and host screens. */
 export function MapView({ mode, center = { lat: 0, lng: 115 }, zoom = 3, onCenterChange, className = '' }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null);
-  const [failed, setFailed] = useState(false);
+  const [fallbackAt, setFallbackAt] = useState<LatLng | null>(null); // set on failure: seeds the fallback fields
+  const lastCenter = useRef<LatLng | null>(null); // panned value, to seed the fallback
   // Latest callback and start values without re-creating the map.
   const latest = useRef({ onCenterChange, center, zoom });
   useEffect(() => {
@@ -34,7 +36,7 @@ export function MapView({ mode, center = { lat: 0, lng: 115 }, zoom = 3, onCente
   useEffect(() => {
     // Dev/test override so the fallback is reachable without breaking WebGL.
     if (new URLSearchParams(window.location.search).get('map') === 'fallback') {
-      const t = setTimeout(() => setFailed(true), 0);
+      const t = setTimeout(() => setFallbackAt(lastCenter.current ?? latest.current.center), 0);
       return () => clearTimeout(t);
     }
     let cancelled = false;
@@ -51,11 +53,20 @@ export function MapView({ mode, center = { lat: 0, lng: 115 }, zoom = 3, onCente
           center: [start.center.lng, start.center.lat],
           zoom: start.zoom,
           keyboard: true,
-          attributionControl: { compact: true },
+          attributionControl: { compact: false }, // OpenFreeMap requires visible attribution
         });
         let loaded = false;
+        let removed = false;
+        const remove = () => {
+          if (removed) return;
+          removed = true;
+          clearTimeout(timer);
+          map.remove(); // frees the WebGL context
+        };
         const fail = () => {
-          if (!loaded && !cancelled) setFailed(true);
+          if (loaded || cancelled) return;
+          remove();
+          setFallbackAt(lastCenter.current ?? latest.current.center);
         };
         const timer = setTimeout(fail, STYLE_TIMEOUT_MS);
         map.on('load', () => {
@@ -65,21 +76,19 @@ export function MapView({ mode, center = { lat: 0, lng: 115 }, zoom = 3, onCente
         map.on('error', fail); // errors after load (a missed tile) are ignored
         map.on('move', () => {
           const c = map.getCenter();
+          lastCenter.current = { lat: c.lat, lng: normalizeLng(c.lng) };
           latest.current.onCenterChange?.({ lat: c.lat, lng: c.lng });
         });
-        cleanup = () => {
-          clearTimeout(timer);
-          map.remove();
-        };
+        cleanup = remove;
       })
-      .catch(() => !cancelled && setFailed(true));
+      .catch(() => !cancelled && setFallbackAt(lastCenter.current ?? latest.current.center));
     return () => {
       cancelled = true;
       cleanup();
     };
   }, []);
 
-  if (failed) return <CoordinateFallback center={center} onCenterChange={onCenterChange} />;
+  if (fallbackAt) return <CoordinateFallback center={fallbackAt} onCenterChange={onCenterChange} />;
 
   return (
     <div className={`relative border-[3px] border-ink bg-paper-deep ${className}`}>

@@ -23,6 +23,7 @@ export function NumberAnswer({
 
   return (
     <form
+      noValidate
       className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
@@ -39,7 +40,7 @@ export function NumberAnswer({
           inputMode="decimal"
           min={min}
           max={max}
-          step={step}
+          step="any"
           value={text}
           disabled={disabled}
           onChange={(e) => setText(e.target.value)}
