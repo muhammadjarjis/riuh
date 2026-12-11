@@ -37,7 +37,10 @@ export const startServer = async (opts: { port: number; db?: Db; roomSecret?: st
     if (!m || !db || !roomSecret) return unauthorized();
     const claims = await verifyRoomToken(m[1], roomSecret);
     if (!claims) return unauthorized();
-    const quiz = await getQuiz(db, claims.userId, claims.quizId).catch(() => null); // bad uuid etc. => 401
+    const quiz = await getQuiz(db, claims.userId, claims.quizId).catch((e) => {
+      console.error('getQuiz failed:', e instanceof Error ? e.message : 'unknown error'); // bad uuid, DB down => 401
+      return null;
+    });
     if (!quiz) return unauthorized();
     return c.json(registry.create(quiz, claims), 201);
   });

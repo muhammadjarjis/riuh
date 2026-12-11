@@ -12,5 +12,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
   const db = process.env.DATABASE_URL ? createDb(process.env.DATABASE_URL) : undefined;
+  if (process.env.DATABASE_URL && !roomSecret) console.warn('DATABASE_URL is set but ROOM_SECRET is missing: hosting saved quizzes is disabled');
   startServer({ port, db, roomSecret }).then((s) => console.log(`riuh server listening on ${s.url}`));
 }

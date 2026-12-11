@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { sign } from 'hono/jwt';
 import { createQuiz, games, user, type Db } from '@riuh/db';
@@ -84,6 +84,7 @@ describe('POST /rooms auth', () => {
   });
 
   it('401 for every failure', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {}); // not-a-uuid hits the logged getQuiz catch
     const bad = [
       `Bearer ${await token({ exp: now() - 10 })}`,
       `Bearer ${await token({}, 'x'.repeat(32))}`,
@@ -100,6 +101,8 @@ describe('POST /rooms auth', () => {
       expect([h, res.status]).toEqual([h, 401]);
       expect(await res.json()).toEqual({ error: 'unauthorized' });
     }
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
   });
 
   it('401 without roomSecret or db', async () => {
