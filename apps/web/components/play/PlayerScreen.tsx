@@ -2,11 +2,14 @@
 
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
-import type { RoomSnapshot } from '@riuh/shared';
+import type { AnswerValue, RoomSnapshot } from '@riuh/shared';
 import { useRoom } from '@/lib/useRoom';
 import { useCountdown } from '@/lib/useCountdown';
 import { canAnswer, isValidNickname } from '@/lib/play';
-import { OptionBadge } from '@/components/host/OptionBadge';
+import { ChoiceAnswer } from '@/components/play/answers/ChoiceAnswer';
+import { NumberAnswer } from '@/components/play/answers/NumberAnswer';
+import { MapAnswer } from '@/components/play/answers/MapAnswer';
+import { OrderAnswer } from '@/components/play/answers/OrderAnswer';
 
 const JOIN_ERRORS: Record<string, string> = {
   room_full: 'This room is full.',
@@ -206,19 +209,21 @@ function Question({
 }) {
   const { question, endsAt, questionIndex } = snapshot;
   const left = useCountdown(endsAt, offset);
-  // Optimistic highlight only; `you.answered` is authoritative.
-  const [picked, setPicked] = useState<number | null>(null);
+  // Optimistic only; `you.answered` is authoritative.
+  const [pending, setPending] = useState<AnswerValue | null>(null);
   // A tap sent before a drop may be lost: forget it unless the server confirms it.
   const [prevStatus, setPrevStatus] = useState(status);
   if (prevStatus !== status) {
     setPrevStatus(status);
-    if (status !== 'open') setPicked(null);
+    if (status !== 'open') setPending(null);
   }
   if (!question) return null;
   const confirmed = you.answered !== null;
-  const chosen = you.answered?.kind === 'choice' ? you.answered.index : picked;
-  if (question.type !== 'multiple_choice') return <p className="text-xl font-semibold">This question type is coming soon</p>;
-  const locked = !canAnswer(status, offsetReady, left, chosen);
+  const current = you.answered ?? pending;
+  const locked = !canAnswer(status, offsetReady, left, current);
+  const submit = (answer: AnswerValue) => {
+    if (send({ type: 'player:answer', questionIndex, answer })) setPending(answer);
+  };
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -231,25 +236,21 @@ function Question({
         </p>
       </div>
       <h2 className="font-display text-2xl font-extrabold leading-tight">{question.prompt}</h2>
-      <ul className="flex flex-col gap-3">
-        {question.options.map((opt, i) => (
-          <li key={i}>
-            <button
-              className={`btn flex min-h-20 w-full items-center gap-4 !p-2 text-left text-lg ${chosen === i ? 'btn-accent' : ''}`}
-              disabled={locked}
-              aria-pressed={chosen === i}
-              onClick={() => {
-                if (send({ type: 'player:answer', questionIndex, answer: { kind: 'choice', index: i } })) setPicked(i);
-              }}
-            >
-              <OptionBadge index={i} />
-              {opt}
-            </button>
-          </li>
-        ))}
-      </ul>
+      {question.type === 'multiple_choice' && (
+        <ChoiceAnswer
+          options={question.options}
+          chosen={current?.kind === 'choice' ? current.index : null}
+          disabled={locked}
+          onAnswer={(index) => submit({ kind: 'choice', index })}
+        />
+      )}
+      {question.type === 'number' && (
+        <NumberAnswer min={question.min} max={question.max} unit={question.unit} disabled={locked} onSubmit={(value) => submit({ kind: 'number', value })} />
+      )}
+      {question.type === 'map' && <MapAnswer disabled={locked} onSubmit={(lat, lng) => submit({ kind: 'pin', lat, lng })} />}
+      {question.type === 'order' && <OrderAnswer items={question.items} disabled={locked} onSubmit={(order) => submit({ kind: 'order', order })} />}
       <p className="text-center text-lg font-semibold" aria-live="polite">
-        {confirmed ? 'Answer locked in' : picked !== null ? 'Sending…' : ''}
+        {confirmed ? 'Answer locked in' : pending !== null ? 'Sending…' : ''}
       </p>
     </div>
   );
