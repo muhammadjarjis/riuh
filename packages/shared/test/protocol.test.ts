@@ -40,6 +40,11 @@ describe('answer values', () => {
   it('rejects NaN, bad pin, bad order, old choice field', () => {
     expect(parseClientMessage('{"type":"player:answer","questionIndex":0,"answer":{"kind":"number","value":NaN}}')).toBeNull();
     expect(ans({ kind: 'number', value: null })).toBeNull();
+    const raw = (answer: string) =>
+      parseClientMessage(`{"type":"player:answer","questionIndex":0,"answer":${answer}}`);
+    expect(raw('{"kind":"number","value":1e999}')).toBeNull(); // parses to Infinity
+    expect(raw('{"kind":"pin","lat":1e999,"lng":0}')).toBeNull();
+    expect(raw('{"kind":"pin","lat":0,"lng":1e999}')).toBeNull();
     expect(ans({ kind: 'pin', lat: 200, lng: 0 })).toBeNull();
     expect(ans({ kind: 'order', order: [0, 1] })).toBeNull();
     expect(ans({ kind: 'order', order: [0, 1, 2, 3, 4, 5, 6] })).toBeNull();

@@ -67,3 +67,18 @@ describe('new question types', () => {
     expect(one(ord({ items: ['a', 'b', ' A '] }))).toBe(false);
   });
 });
+
+describe('error paths', () => {
+  const paths = (x: object) => {
+    const r = quizInputSchema.safeParse(quiz({ questions: [x] }));
+    return r.success ? [] : r.error.issues.map((i) => i.path.join('.'));
+  };
+  it('points at the number fields', () => {
+    expect(paths(num({ min: 50, max: 50 }))).toContain('questions.0.max');
+    expect(paths(num({ answer: 99 }))).toContain('questions.0.answer');
+  });
+  it('points at map and order fields', () => {
+    expect(paths(map({ maxDistanceKm: 10 }))).toContain('questions.0.maxDistanceKm');
+    expect(paths(ord({ items: ['a', 'A', 'b'] }))).toContain('questions.0.items');
+  });
+});

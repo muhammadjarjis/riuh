@@ -1,6 +1,5 @@
 import { z } from 'zod';
 
-
 const code = z.string().min(1).max(6);
 const index = z.number().int().nonnegative();
 

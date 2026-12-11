@@ -51,7 +51,7 @@ const orderQ = z
 
 export const quizInputSchema = z.object({
   title: z.string().trim().min(1).max(80),
-  questions: z.array(z.union([multipleChoice, numberQ, mapQ, orderQ])).min(1).max(30),
+  questions: z.array(z.discriminatedUnion('type', [multipleChoice, numberQ, mapQ, orderQ])).min(1).max(30),
 });
 
 export type QuizInput = Quiz;
