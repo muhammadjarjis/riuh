@@ -82,6 +82,14 @@ describe('games', () => {
     expect(pq[4]).toEqual({ kind: 'order', items: ['Sumatra', 'Java', 'Bali', 'Lombok'], correctAtPosition: [1, 1, 0, 0] });
   });
 
+  it('counts stored answers per played question', async () => {
+    const id = await saveFinishedGame(db, {
+      hostId: 'u1', quizId, quiz: demoQuiz,
+      result: { ...result, answers: result.answers.slice(0, 2) },
+    });
+    expect((await getGame(db, 'u1', id))!.answeredPerQuestion).toEqual([2, 0]);
+  });
+
   it('keeps the quiz snapshot after the quiz is edited', async () => {
     const id = await save();
     await updateQuiz(db, 'u1', quizId, { title: 'Changed', questions: [demoQuiz.questions[0]] });

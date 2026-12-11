@@ -133,6 +133,7 @@ export function MapView({ mode, center = { lat: 0, lng: 115 }, zoom = mode === '
       .catch(() => !cancelled && setFallbackAt(lastCenter.current ?? latest.current.center));
     return () => {
       cancelled = true;
+      syncRef.current = null;
       cleanup();
     };
   }, [mode]);
@@ -151,7 +152,7 @@ export function MapView({ mode, center = { lat: 0, lng: 115 }, zoom = mode === '
         {...(mode === 'view'
           ? { role: 'img', 'aria-label': target ? 'Map showing the correct location and where players placed their pins.' : 'Map of the world.' }
           : mode === 'pick'
-            ? { role: 'application', 'aria-label': 'Map. Click to place the answer. The latitude and longitude fields below do the same.' }
+            ? { role: 'group', 'aria-label': 'Map. Click to place the answer. The latitude and longitude fields below do the same.' }
             : { tabIndex: 0, role: 'application', 'aria-label': 'Map. Use the arrow keys to move the map under the cross.' })}
       />
       {mode === 'crosshair' && (
