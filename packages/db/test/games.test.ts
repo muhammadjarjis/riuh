@@ -75,7 +75,10 @@ describe('games', () => {
       { gameId: id, questionIndex: 0, gamePlayerId: gp.id, value: { choice: 1 }, receivedAt: new Date(), points: 0 },
       { gameId: id, questionIndex: 0, gamePlayerId: gp.id, value: { weird: true }, receivedAt: new Date(), points: 0 },
     ]);
-    const pq = (await getGame(db, 'u1', id))!.perQuestion;
+    const g = (await getGame(db, 'u1', id))!;
+    const pq = g.perQuestion;
+    const q0 = pq[0] as { counts: number[] };
+    expect(g.answeredPerQuestion[0]).toBe(q0.counts.reduce((a, b) => a + b, 0)); // unparseable row not counted
     expect(pq[0]).toMatchObject({ kind: 'choice', counts: [0, 1, 0, 0] });
     expect(pq[2]).toEqual({ kind: 'number', answer: 38, guesses: [40] });
     expect(pq[3]).toMatchObject({ kind: 'pin', pins: [{ lat: -6, lng: 107 }] });

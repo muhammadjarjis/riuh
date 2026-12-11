@@ -108,9 +108,12 @@ export function MapView({ mode, center = { lat: 0, lng: 115 }, zoom = mode === '
           if (mode === 'pick' && okTarget && !map.getBounds().contains([okTarget.lng, okTarget.lat])) map.easeTo({ center: [okTarget.lng, okTarget.lat], duration: 0 });
           first = false;
         };
-        map.on('load', () => {
+        // Only a style failure is fatal: once the style is in, a missed tile must not swap in the fallback.
+        map.on('style.load', () => {
           loaded = true;
           clearTimeout(timer);
+        });
+        map.on('load', () => {
           if (mode === 'crosshair') return;
           map.addSource('rings', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
           map.addLayer({ id: 'rings-fill', type: 'fill', source: 'rings', filter: ['==', ['get', 'inner'], true], paint: { 'fill-color': '#ff4a1c', 'fill-opacity': 0.2 } });
@@ -122,7 +125,10 @@ export function MapView({ mode, center = { lat: 0, lng: 115 }, zoom = mode === '
           map.getCanvas().style.cursor = 'crosshair';
           map.on('click', (e) => latest.current.onPick?.({ lat: e.lngLat.lat, lng: normalizeLng(e.lngLat.lng) }));
         }
-        map.on('error', fail); // errors after load (a missed tile) are ignored
+        map.on('error', (e) => {
+          const { sourceId, tile } = e as unknown as { sourceId?: string; tile?: unknown };
+          if (!sourceId && !tile) fail(); // source/tile errors are not style failures
+        });
         map.on('move', () => {
           const c = map.getCenter();
           lastCenter.current = { lat: c.lat, lng: normalizeLng(c.lng) };
@@ -189,7 +195,6 @@ function CoordinateFallback({ center, onCenterChange }: { center: LatLng; onCent
       <input
         id={id}
         type="number"
-        inputMode="decimal"
         min={min}
         max={max}
         step="any"

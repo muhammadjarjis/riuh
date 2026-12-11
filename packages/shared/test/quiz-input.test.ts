@@ -77,6 +77,14 @@ describe('error paths', () => {
     expect(paths(num({ min: 50, max: 50 }))).toContain('questions.0.max');
     expect(paths(num({ answer: 99 }))).toContain('questions.0.answer');
   });
+  it('trims unit and treats whitespace-only as absent', () => {
+    const unit = (u: string) => {
+      const r = quizInputSchema.safeParse(quiz({ questions: [num({ unit: u })] }));
+      return r.success ? (r.data.questions[0] as { unit?: string }).unit : 'invalid';
+    };
+    expect(unit('  km ')).toBe('km');
+    expect(unit('   ')).toBeUndefined();
+  });
   it('points at map and order fields', () => {
     expect(paths(map({ maxDistanceKm: 10 }))).toContain('questions.0.maxDistanceKm');
     expect(paths(ord({ items: ['a', 'A', 'b'] }))).toContain('questions.0.items');

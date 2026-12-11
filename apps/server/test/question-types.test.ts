@@ -65,6 +65,12 @@ describe('scoring and bots', () => {
       expect(validateAnswer(q, s, botAnswer(q, s, r))).not.toBeNull();
     }
   });
+  it('bot number spreads by range when the answer is 0', () => {
+    const z: Question = { ...num, answer: 0, min: -100, max: 100 };
+    const vals = [0.1, 0.5, 0.9].map((x) => (botAnswer(z, null, () => x) as { value: number }).value);
+    expect(new Set(vals).size).toBe(3);
+    expect(vals.every((v) => v >= -100 && v <= 100)).toBe(true);
+  });
   it('bot number stays within +-30% and map within 0.6 x maxDistance', () => {
     const r = () => 0; // N = -0.3
     expect(botAnswer(num, null, r)).toEqual({ kind: 'number', value: 70 });

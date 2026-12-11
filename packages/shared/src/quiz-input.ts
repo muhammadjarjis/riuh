@@ -25,7 +25,7 @@ const numberQ = z
     answer: finite,
     min: finite,
     max: finite,
-    unit: z.string().max(12).optional(),
+    unit: z.string().trim().max(12).optional().transform((u) => u || undefined),
   })
   .refine((q) => q.min < q.max, { path: ['max'] })
   .refine((q) => q.min <= q.answer && q.answer <= q.max, { path: ['answer'] });

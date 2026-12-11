@@ -37,7 +37,7 @@ export function NumberAnswer({
         <input
           id="num-input"
           type="number"
-          inputMode="decimal"
+          inputMode={min < 0 ? undefined : 'decimal'}
           min={min}
           max={max}
           step="any"

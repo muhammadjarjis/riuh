@@ -100,7 +100,7 @@ export const getGame = async (db: Db, hostId: string, gameId: string) => {
       .sort((a, b) => a.rank - b.rank || a.totalAnswerMs - b.totalAnswerMs),
     perQuestion,
     /** Stored answers per played question (the M in "N of M" for order questions). */
-    answeredPerQuestion: perQuestion.map((_, i) => rows.filter((a) => a.questionIndex === i).length),
+    answeredPerQuestion: perQuestion.map((_, i) => rows.filter((a) => a.questionIndex === i && toAnswerValue(a.value).length > 0).length),
   };
 };
 

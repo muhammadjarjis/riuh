@@ -70,7 +70,8 @@ export const botAnswer = (q: Question, shuffle: number[] | null, random: () => n
       return { kind: 'choice', index };
     }
     case 'number': {
-      const value = q.answer * (1 + (random() * 2 - 1) * 0.3);
+      const r = random();
+      const value = q.answer !== 0 ? q.answer * (1 + (r * 2 - 1) * 0.3) : (r * 2 - 1) * 0.3 * (q.max - q.min); // answer 0: spread by range
       return { kind: 'number', value: Math.min(q.max, Math.max(q.min, value)) };
     }
     case 'map': {

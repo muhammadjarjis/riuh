@@ -41,7 +41,7 @@ export function NumInput({ label, value, onChange, errors, path, step = 'any', m
       <input
         id={id}
         type="number"
-        inputMode="decimal"
+        inputMode={min !== undefined && min >= 0 ? 'decimal' : undefined}
         step={step}
         min={min}
         max={max}
