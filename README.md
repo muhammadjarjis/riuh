@@ -12,7 +12,14 @@ npm run dev -w @riuh/server   # game server on :8787
 npm run dev -w web            # Next.js app on :3000
 ```
 
-Open http://localhost:3000 and press **Try a demo**. The host screen shows a room code and a QR. To join from a phone on the same Wi-Fi, open the host screen via your machine's LAN address (e.g. `http://192.168.1.20:3000`) with `NEXT_PUBLIC_SERVER_URL=http://192.168.1.20:8787` set for the web app, then scan the QR (it encodes the page origin). Add bots from the lobby if you are testing alone.
+Open http://localhost:3000 and press **Try a demo**. The host screen shows a room code and a QR. To join from a phone on the same Wi-Fi, run both apps against your LAN address (e.g. `192.168.1.20`). `WEB_ORIGIN` is the server's CORS origin (default `http://localhost:3000`); `NEXT_PUBLIC_SERVER_URL` tells the web app where the server is:
+
+```bash
+WEB_ORIGIN=http://192.168.1.20:3000 npm run dev -w @riuh/server
+NEXT_PUBLIC_SERVER_URL=http://192.168.1.20:8787 npm run dev -w web
+```
+
+Next.js dev blocks requests from other hostnames, so add the LAN IP to `allowedDevOrigins` in `apps/web/next.config.ts` (`allowedDevOrigins: ['192.168.1.20']`, hostname only, no port). Then open the host screen at `http://192.168.1.20:3000` and scan the QR (it encodes the page origin). Add bots from the lobby if you are testing alone.
 
 Checks:
 
