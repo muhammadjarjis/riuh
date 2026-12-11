@@ -2,7 +2,7 @@
 
 A live multiplayer quiz, built as a portfolio project. A host opens a room on a big screen, players join from their phones with a code or QR, and everyone answers against the clock.
 
-Step 1 is the realtime core: rooms, a server-owned game clock, scoring, bots, reconnect, and a demo quiz of 6 multiple-choice questions. Step 2 adds Postgres, sign-in, a quiz editor, hosting saved quizzes and results pages (see [Step 2](#step-2-accounts-saved-quizzes-results)). The guest demo still needs no login and writes nothing to the database.
+Step 1 is the realtime core: rooms, a server-owned game clock, scoring, bots, reconnect, and a demo quiz. Step 2 adds Postgres, sign-in, a quiz editor, hosting saved quizzes and results pages (see [Step 2](#step-2-accounts-saved-quizzes-results)). Step 3 adds number, map and order questions (see [Step 3](#step-3-question-types)). The guest demo still needs no login and writes nothing to the database.
 
 ## Run locally
 
@@ -25,7 +25,7 @@ Checks (`npm run e2e` starts its own servers on :3000 and :8787, so stop any run
 
 ```bash
 npm test        # Vitest, per workspace
-npm run e2e     # Playwright: guest demo and a saved-quiz game in real browsers
+npm run e2e     # Playwright: guest demo (all four question types) and a saved-quiz game in real browsers
 ```
 
 ## Architecture
@@ -130,6 +130,31 @@ Every quiz and game read or write is filtered by the signed-in user's id; someon
 
 Bots exist to make a lobby feel full when testing alone. They are not people: saving them would put fake names in rankings and inflate answer counts. Saved ranks are recomputed among real players only, so the results show what the humans in the room did.
 
+## Step 3: question types
+
+Every question has a prompt and a time limit, and is worth 0 to 1000 points. All scoring runs on the server, using the functions in `packages/shared`. The demo quiz ("Nusantara Warm-up") has all four types.
+
+| Type | Player answers | Points |
+| --- | --- | --- |
+| Multiple choice | taps one of 2 to 4 options | `1000 - 500 * elapsed / timeLimit` for the right option (answering faster scores more), 0 otherwise; the speed bonus applies here only |
+| Number | slider or number input, within the question's `min`..`max` | see below |
+| Map | pans the map under a crosshair, then "Lock in" | see below |
+| Order | puts 3 to 6 items in order with "Move up / Move down" buttons | see below |
+
+Scoring formulas (rounded to whole points; ties on the leaderboard still break on total answer time):
+
+- **Number**: `err = |guess - answer| / |answer|` (or `/ (max - min)` when the answer is 0). 1000 if `err <= 0.01`, 0 if `err >= 0.5`, linear in between.
+- **Map**: `d` is the great-circle (haversine) distance in km, Earth radius 6371. 1000 if `d <= fullRadiusKm`, 0 if `d >= maxDistanceKm`, linear in between. The editor defaults are 50 and 2000.
+- **Order**: `1000 * itemsInCorrectPosition / items.length`.
+
+### The order shuffle stays secret
+
+The editor stores the items in the correct order, so the server must not send them as is. When a room starts, it picks a random permutation per order question (never the identity, so with 3 or more items the list is never already correct) and sends the items in that order. The permutation lives in the room, so every snapshot and every reconnecting player sees the same list. A player's answer is a list of indexes into the list they were shown; the server maps it back to the real items and counts the ones in the right place. The correct order is sent only in the reveal. Number questions send only `min`, `max` and the unit, and map questions send no coordinates, until the reveal.
+
+### Maps
+
+The map is MapLibre GL JS with the OpenFreeMap "liberty" style (`https://tiles.openfreemap.org/styles/liberty`). It is free, needs no API key and costs nothing to run. The attribution stays visible on every map, as its terms require. OpenFreeMap is donation-funded and has no SLA, so the map is treated as best effort: it loads client-side only, and if WebGL or the style fails, the map input falls back to two number inputs (latitude and longitude) so the question stays answerable. Add `?map=fallback` to a play URL to force the fallback; the e2e tests use it because headless WebGL is unreliable.
+
 ## Scaling past one server
 
 Rooms live in the memory of one process, so today there is exactly one server. To go beyond that: route each room to one node (sticky rooms by code), and fan out room events between nodes with Redis pub/sub, keeping room state in Redis or rebuilding it from persisted data.
@@ -137,6 +162,6 @@ Rooms live in the memory of one process, so today there is exactly one server. T
 ## Roadmap
 
 - ~~Persistence (Postgres) and GitHub auth, results pages~~ (step 2, done)
-- More question types
-- AI quiz generation
-- Deploy: server on Render free tier, web on Vercel
+- ~~More question types (number, map, order)~~ (step 3, done)
+- AI quiz generation (step 4)
+- Deploy (step 5): server on Render free tier, web on Vercel
