@@ -149,11 +149,11 @@ Scoring formulas (rounded to whole points; ties on the leaderboard still break o
 
 ### The order shuffle stays secret
 
-The editor stores the items in the correct order, so the server must not send them as is. When a room starts, it picks a random permutation per order question (never the identity, so with 3 or more items the list is never already correct) and sends the items in that order. The permutation lives in the room, so every snapshot and every reconnecting player sees the same list. A player's answer is a list of indexes into the list they were shown; the server maps it back to the real items and counts the ones in the right place. The correct order is sent only in the reveal. Number questions send only `min`, `max` and the unit, and map questions send no coordinates, until the reveal.
+The editor stores the items in the correct order, so the server must not send them as is. When an order question starts, the server picks a random permutation for it (never the identity, so with 3 or more items the list is never already correct) and sends the items in that order. The permutation is kept in the room for that question, so every player sees the same list, including after a reconnect. A player's answer is a list of indexes into the list they were shown; the server maps it back to the real items and counts the ones in the right place. The correct order is sent only in the reveal. Number questions send only `min`, `max` and the unit, and map questions send no coordinates, until the reveal.
 
 ### Maps
 
-The map is MapLibre GL JS with the OpenFreeMap "liberty" style (`https://tiles.openfreemap.org/styles/liberty`). It is free, needs no API key and costs nothing to run. The attribution stays visible on every map, as its terms require. OpenFreeMap is donation-funded and has no SLA, so the map is treated as best effort: it loads client-side only, and if WebGL or the style fails, the map input falls back to two number inputs (latitude and longitude) so the question stays answerable. Add `?map=fallback` to a play URL to force the fallback; the e2e tests use it because headless WebGL is unreliable.
+The map is MapLibre GL JS with the OpenFreeMap "liberty" style (`https://tiles.openfreemap.org/styles/liberty`). It is free, needs no API key and costs nothing to run. The attribution stays visible on every rendered map, as its terms require. OpenFreeMap is donation-funded and has no SLA, so the map is treated as best effort: it loads client-side only, and if WebGL or the style fails, the map input falls back to two number inputs (latitude and longitude) so the question stays answerable. Add `?map=fallback` to a play URL to force the fallback; the e2e tests use it because headless WebGL is unreliable.
 
 ## Scaling past one server
 

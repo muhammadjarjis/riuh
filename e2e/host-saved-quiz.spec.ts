@@ -12,7 +12,6 @@ async function fillQuestion(page: Page, n: number, prompt: string, correct: 'A' 
   await page.getByLabel('Time limit').nth(n - 1).selectOption('10000');
 }
 
-// Counts shown next to each option of one question section on the results page.
 async function lockIn(page: Page) {
   const button = page.getByRole('button', { name: 'Lock in' });
   await expect(button).toBeEnabled();
@@ -20,6 +19,7 @@ async function lockIn(page: Page) {
   await expect(page.getByText('Answer locked in')).toBeVisible();
 }
 
+// Counts shown next to each option of one question section on the results page.
 const counts = async (page: Page, prompt: string) => {
   const rows = await page.locator('section:not(:has(section))', { has: page.getByRole('heading', { name: prompt }) }).locator('li').allInnerTexts();
   return rows.map((r) => Number(r.trim().split(/\s+/).pop()));
