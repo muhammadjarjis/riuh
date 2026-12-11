@@ -1,4 +1,4 @@
-import { boolean, integer, jsonb, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 import type { Quiz } from '@riuh/shared';
 
 const now = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
@@ -23,7 +23,7 @@ export const session = pgTable('session', {
   ipAddress: text('ip_address'),
   userAgent: text('user_agent'),
   userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
-});
+}, (t) => [index('session_userId_idx').on(t.userId)]);
 
 export const account = pgTable('account', {
   id: text('id').primaryKey(),
@@ -39,7 +39,7 @@ export const account = pgTable('account', {
   password: text('password'),
   createdAt: now(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [index('account_userId_idx').on(t.userId)]);
 
 export const verification = pgTable('verification', {
   id: text('id').primaryKey(),
@@ -48,7 +48,7 @@ export const verification = pgTable('verification', {
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   createdAt: now(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [index('verification_identifier_idx').on(t.identifier)]);
 
 export const quizzes = pgTable('quizzes', {
   id: uuid('id').primaryKey().defaultRandom(),
