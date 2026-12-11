@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { haversineKm } from '@riuh/shared';
-import { linePercent, medianKm, ringPolygon, stackRows, withinFraction } from './reveal';
+import { linePercent, medianKm, ringPolygon, showMaxRing, stackRows, withinFraction } from './reveal';
 
 describe('reveal helpers', () => {
   it('places values on the line, clamped', () => {
@@ -28,5 +28,13 @@ describe('reveal helpers', () => {
     expect(medianKm([5, 1, 3])).toBe(3);
     expect(medianKm([1, 3])).toBe(2);
     expect(medianKm([])).toBeNull();
+  });
+  it('frames the max ring only when it is within 3x the pin spread', () => {
+    const t = { lat: 0, lng: 0 };
+    const pins = [{ lat: 0, lng: 1 }]; // about 111 km
+    expect(showMaxRing(t, pins, [50, 300])).toBe(true);
+    expect(showMaxRing(t, pins, [50, 2000])).toBe(false);
+    expect(showMaxRing(t, [], [50, 2000])).toBe(true);
+    expect(showMaxRing(t, pins, [])).toBe(false);
   });
 });

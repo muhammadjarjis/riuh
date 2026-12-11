@@ -23,6 +23,7 @@ export const stackRows = (percents: number[], gapPct: number): number[] => {
 };
 
 /** Closed ring of `steps` + 1 [lng, lat] points at `radiusKm` around `center` (GeoJSON order). */
+// shortcut: points are plain great-circle offsets, so a ring crossing the antimeridian or a pole is drawn wrong; upgrade by splitting the polygon if such questions matter.
 export const ringPolygon = (center: LatLng, radiusKm: number, steps = 64): [number, number][] => {
   const R = 6371;
   const d = radiusKm / R;
@@ -53,3 +54,11 @@ export const medianKm = (values: number[]): number | null => {
 };
 
 export const pinDistancesKm = (target: LatLng, pins: LatLng[]): number[] => pins.map((p) => haversineKm(target, p));
+
+/** Frame the outer ring too only when it is at most 3x the spread of the pins (else it would shrink them to dots). No pins: always. */
+export const showMaxRing = (target: LatLng, pins: LatLng[], sortedRings: number[]): boolean => {
+  const max = sortedRings[sortedRings.length - 1];
+  if (max === undefined) return false;
+  if (pins.length === 0) return true;
+  return max <= 3 * Math.max(...pinDistancesKm(target, pins));
+};

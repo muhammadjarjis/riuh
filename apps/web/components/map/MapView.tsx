@@ -3,7 +3,7 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef, useState } from 'react';
 import { normalizeLng } from '@/lib/play';
-import { medianKm, pinDistancesKm, ringPolygon } from '@/lib/reveal';
+import { medianKm, pinDistancesKm, ringPolygon, showMaxRing } from '@/lib/reveal';
 
 export type LatLng = { lat: number; lng: number };
 
@@ -25,16 +25,20 @@ export type MapViewProps = {
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 const STYLE_TIMEOUT_MS = 8000;
 
-/** 'crosshair' and 'view' (read-only: fits target and pins, draws rings) are implemented; 'pick' is reserved. */
-export function MapView({ mode, center = { lat: 0, lng: 115 }, zoom = mode === 'view' ? 1.2 : 3, pins, target, rings, animate = true, onCenterChange, className = '' }: MapViewProps) {
+/** 'crosshair' (pan under a cross), 'view' (read-only: fits target and pins, draws rings) and 'pick' (click sets the target; the editor) modes. View and pick follow prop changes. */
+export function MapView({ mode, center = { lat: 0, lng: 115 }, zoom = mode === 'view' ? 1.2 : 3, pins, target, rings, animate = true, onCenterChange, onPick, className = '' }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null);
   const [fallbackAt, setFallbackAt] = useState<LatLng | null>(null); // set on failure: seeds the fallback fields
   const lastCenter = useRef<LatLng | null>(null); // panned value, to seed the fallback
   // Latest callback and start values without re-creating the map.
-  const latest = useRef({ onCenterChange, center, zoom, pins, target, rings, animate });
+  const latest = useRef({ onCenterChange, onPick, center, zoom, pins, target, rings, animate });
+  const syncRef = useRef<(() => void) | null>(null);
   useEffect(() => {
-    latest.current = { onCenterChange, center, zoom, pins, target, rings, animate };
+    latest.current = { onCenterChange, onPick, center, zoom, pins, target, rings, animate };
   });
+  // Props arrive as fresh arrays every render, so compare by value.
+  const viewKey = JSON.stringify([target, pins, rings]);
+  useEffect(() => syncRef.current?.(), [viewKey]);
 
   useEffect(() => {
     // Dev/test override so the fallback is reachable without breaking WebGL.
@@ -73,46 +77,57 @@ export function MapView({ mode, center = { lat: 0, lng: 115 }, zoom = mode === '
           setFallbackAt(lastCenter.current ?? latest.current.center);
         };
         const timer = setTimeout(fail, STYLE_TIMEOUT_MS);
+        let markers: { remove: () => void }[] = [];
+        let first = true;
+        // Redraws rings, markers and (view mode) the framing from the latest props; runs on load and on every prop change.
+        syncRef.current = () => {
+          const src = map.getSource('rings') as { setData: (d: unknown) => void } | undefined;
+          if (!src) return;
+          const { target: t, pins: ps, rings: rs, animate: anim } = latest.current;
+          const okTarget = t && Number.isFinite(t.lat) && Number.isFinite(t.lng) ? t : undefined;
+          const sorted = okTarget ? [...(rs ?? [])].filter((km) => Number.isFinite(km) && km > 0).sort((x, y) => x - y) : [];
+          src.setData({
+            type: 'FeatureCollection',
+            features: sorted.map((km, i) => ({ type: 'Feature', properties: { inner: i === 0 }, geometry: { type: 'Polygon', coordinates: [ringPolygon(okTarget!, km)] } })),
+          });
+          markers.forEach((m) => m.remove());
+          markers = [];
+          const still = !first || !anim || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          const bounds = new LngLatBounds();
+          (mode === 'view' ? ps ?? [] : []).forEach((p, i) => {
+            bounds.extend([p.lng, p.lat]);
+            markers.push(new Marker({ element: pinElement(still, i) }).setLngLat([p.lng, p.lat]).addTo(map));
+          });
+          if (okTarget) {
+            bounds.extend([okTarget.lng, okTarget.lat]);
+            markers.push(new Marker({ element: targetElement(still) }).setLngLat([okTarget.lng, okTarget.lat]).addTo(map));
+            if (mode === 'view' && showMaxRing(okTarget, ps ?? [], sorted)) ringPolygon(okTarget, sorted[sorted.length - 1]!, 16).forEach((c) => bounds.extend(c));
+          }
+          if (mode === 'view' && !bounds.isEmpty()) map.fitBounds(bounds, { padding: 70, maxZoom: 9, duration: 0 });
+          // Pick: a typed-in point may be off screen, so bring it into view without zooming.
+          if (mode === 'pick' && okTarget && !map.getBounds().contains([okTarget.lng, okTarget.lat])) map.easeTo({ center: [okTarget.lng, okTarget.lat], duration: 0 });
+          first = false;
+        };
         map.on('load', () => {
           loaded = true;
           clearTimeout(timer);
-          if (mode === 'view' && start.target && start.rings?.length) {
-            const t = start.target;
-            const ringAt = (km: number) => ringPolygon(t, km);
-            const sorted = [...start.rings].sort((a, b) => a - b);
-            map.addSource('rings', {
-              type: 'geojson',
-              data: {
-                type: 'FeatureCollection',
-                features: sorted.map((km, i) => ({ type: 'Feature', properties: { inner: i === 0 }, geometry: { type: 'Polygon', coordinates: [ringAt(km)] } })),
-              },
-            });
-            map.addLayer({ id: 'rings-fill', type: 'fill', source: 'rings', filter: ['==', ['get', 'inner'], true], paint: { 'fill-color': '#ff4a1c', 'fill-opacity': 0.2 } });
-            map.addLayer({ id: 'rings-line', type: 'line', source: 'rings', filter: ['==', ['get', 'inner'], true], paint: { 'line-color': '#111', 'line-width': 3 } });
-            map.addLayer({ id: 'rings-outer', type: 'line', source: 'rings', filter: ['!=', ['get', 'inner'], true], paint: { 'line-color': '#111', 'line-width': 3, 'line-dasharray': [2, 2] } });
-          }
+          if (mode === 'crosshair') return;
+          map.addSource('rings', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+          map.addLayer({ id: 'rings-fill', type: 'fill', source: 'rings', filter: ['==', ['get', 'inner'], true], paint: { 'fill-color': '#ff4a1c', 'fill-opacity': 0.2 } });
+          map.addLayer({ id: 'rings-line', type: 'line', source: 'rings', filter: ['==', ['get', 'inner'], true], paint: { 'line-color': '#111', 'line-width': 3 } });
+          map.addLayer({ id: 'rings-outer', type: 'line', source: 'rings', filter: ['!=', ['get', 'inner'], true], paint: { 'line-color': '#111', 'line-width': 3, 'line-dasharray': [2, 2] } });
+          syncRef.current?.();
         });
+        if (mode === 'pick') {
+          map.getCanvas().style.cursor = 'crosshair';
+          map.on('click', (e) => latest.current.onPick?.({ lat: e.lngLat.lat, lng: normalizeLng(e.lngLat.lng) }));
+        }
         map.on('error', fail); // errors after load (a missed tile) are ignored
         map.on('move', () => {
           const c = map.getCenter();
           lastCenter.current = { lat: c.lat, lng: normalizeLng(c.lng) };
           latest.current.onCenterChange?.({ lat: c.lat, lng: c.lng });
         });
-        if (mode === 'view' && (start.target || start.pins?.length)) {
-          const bounds = new LngLatBounds();
-          const still = !start.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-          start.pins?.forEach((p, i) => {
-            bounds.extend([p.lng, p.lat]);
-            new Marker({ element: pinElement(still, i) }).setLngLat([p.lng, p.lat]).addTo(map);
-          });
-          if (start.target) {
-            bounds.extend([start.target.lng, start.target.lat]);
-            new Marker({ element: targetElement(still) }).setLngLat([start.target.lng, start.target.lat]).addTo(map);
-            // No pins: frame the biggest ring instead of one point.
-            if (!start.pins?.length && start.rings?.length) ringPolygon(start.target, Math.max(...start.rings), 16).forEach((c) => bounds.extend(c));
-          }
-          map.fitBounds(bounds, { padding: 70, maxZoom: 9, duration: 0 });
-        }
         cleanup = remove;
       })
       .catch(() => !cancelled && setFallbackAt(lastCenter.current ?? latest.current.center));
@@ -123,17 +138,21 @@ export function MapView({ mode, center = { lat: 0, lng: 115 }, zoom = mode === '
   }, [mode]);
 
   if (fallbackAt) {
-    return mode === 'view' ? <ViewSummary target={target} pins={pins} /> : <CoordinateFallback center={fallbackAt} onCenterChange={onCenterChange} />;
+    if (mode === 'view') return <ViewSummary target={target} pins={pins} />;
+    if (mode === 'pick') return <p className="border-[3px] border-ink bg-paper p-4 font-semibold">The map could not load. Use the latitude and longitude fields instead.</p>;
+    return <CoordinateFallback center={fallbackAt} onCenterChange={onCenterChange} />;
   }
 
   return (
     <div className={`relative border-[3px] border-ink bg-paper-deep ${className}`}>
       <div
         ref={container}
-        className="absolute inset-0"
+        className="absolute! inset-0" // maplibre's css sets position: relative and can load after tailwind
         {...(mode === 'view'
           ? { role: 'img', 'aria-label': target ? 'Map showing the correct location and where players placed their pins.' : 'Map of the world.' }
-          : { tabIndex: 0, role: 'application', 'aria-label': 'Map. Use the arrow keys to move the map under the cross.' })}
+          : mode === 'pick'
+            ? { role: 'application', 'aria-label': 'Map. Click to place the answer. The latitude and longitude fields below do the same.' }
+            : { tabIndex: 0, role: 'application', 'aria-label': 'Map. Use the arrow keys to move the map under the cross.' })}
       />
       {mode === 'crosshair' && (
         <svg
@@ -242,7 +261,7 @@ function ViewSummary({ target, pins }: { target?: LatLng; pins?: LatLng[] }) {
       )}
       {pins && (
         <p>
-          {pins.length} guesses{median !== null ? `, median distance ${Math.round(median)} km` : ''}
+          {pins.length} {pins.length === 1 ? 'guess' : 'guesses'}{median !== null ? `, median distance ${Math.round(median)} km` : ''}
         </p>
       )}
     </div>

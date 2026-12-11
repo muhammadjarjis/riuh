@@ -32,13 +32,9 @@ export default async function GameResults({ params }: { params: Promise<{ id: st
       </section>
       <section className="flex flex-col gap-8">
         <h2 className="font-display text-2xl font-extrabold">Questions</h2>
-        {game.perQuestion.map((pq, i) => {
-          const q = game.quiz.questions[i];
-          if (q.type !== 'multiple_choice' || pq.kind !== 'choice') return <p key={i}>{q.prompt}: results for this question type are coming soon.</p>;
-          return (
-            <QuestionResult key={i} number={i + 1} prompt={q.prompt} options={q.options} counts={pq.counts} correctIndex={pq.correctIndex} />
-          );
-        })}
+        {game.perQuestion.map((pq, i) => (
+          <QuestionResult key={i} number={i + 1} question={game.quiz.questions[i]!} reveal={pq} answered={game.answeredPerQuestion[i] ?? 0} />
+        ))}
       </section>
     </main>
   );
