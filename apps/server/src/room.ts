@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { rankPlayers, scoreMultipleChoice } from '@riuh/shared';
+import { BOT_NAMES, scheduleBotAnswers } from './bots';
 import type { Phase, Quiz, RoomSnapshot, ServerMessage } from '@riuh/shared';
 
 export type Clock = {
@@ -16,6 +17,7 @@ export type RoomDeps = {
 
 export const MAX_PLAYERS = 50;
 export const ANSWER_GRACE_MS = 500;
+export const HOST_ABSENT_MS = 10 * 60_000;
 
 type Player = {
   id: string;
@@ -38,23 +40,30 @@ export class Room {
   private timer: unknown = null;
   private hostConnected = false;
   private nextPlayerNo = 1;
+  private hostTimer: unknown = null; // separate from the question timer: phase changes must not clear it
+  private botTimers: unknown[] = [];
+  onEmpty: () => void = () => {};
 
   constructor(
     readonly code: string,
     private readonly hostToken: string,
     private readonly quiz: Quiz,
     private readonly deps: RoomDeps,
-  ) {}
+  ) {
+    this.startHostTimer();
+  }
 
   hostConnect(token: string): boolean {
     if (token !== this.hostToken) return false;
     this.hostConnected = true;
+    this.clearHostTimer();
     this.broadcast();
     return true;
   }
 
   hostDisconnect(): void {
     this.hostConnected = false;
+    this.startHostTimer();
     this.broadcast();
   }
 
@@ -122,8 +131,12 @@ export class Room {
     this.maybeFinishQuestion();
   }
 
-  addBots(_count: number): void {
-    throw new Error('not implemented');
+  addBots(count: number): void {
+    if (this.phase === 'ended') return;
+    const added: Player[] = [];
+    for (let i = 0; i < count && this.players.size < MAX_PLAYERS; i++) added.push(this.addPlayer(this.nextBotName(), true));
+    if (this.phase === 'question') this.scheduleBots(added);
+    this.broadcast();
   }
 
   snapshotFor(recipient: string): RoomSnapshot {
@@ -183,6 +196,7 @@ export class Room {
     this.phase = 'question';
     this.clearTimer();
     this.timer = this.deps.clock.setTimeout(() => this.finishQuestion(), question.timeLimitMs + ANSWER_GRACE_MS);
+    this.scheduleBots([...this.players.values()].filter((p) => p.isBot));
     this.broadcast();
   }
 
@@ -215,7 +229,47 @@ export class Room {
     this.broadcast();
   }
 
+  private scheduleBots(bots: Player[]): void {
+    const index = this.questionIndex;
+    const clock: Clock = {
+      ...this.deps.clock,
+      now: () => this.deps.clock.now(),
+      setTimeout: (fn, ms) => {
+        const h = this.deps.clock.setTimeout(fn, ms);
+        this.botTimers.push(h);
+        return h;
+      },
+    };
+    scheduleBotAnswers(bots, this.quiz.questions[index], { clock, random: this.deps.random }, (id, choice) =>
+      this.answer(id, index, choice),
+    );
+  }
+
+  private nextBotName(): string {
+    const taken = new Set([...this.players.values()].map((p) => p.nickname.toLowerCase()));
+    for (let i = 0; ; i++) {
+      const round = Math.floor(i / BOT_NAMES.length) + 1;
+      const name = BOT_NAMES[i % BOT_NAMES.length] + (round > 1 ? ` ${round}` : '');
+      if (!taken.has(name.toLowerCase())) return name;
+    }
+  }
+
+  private startHostTimer(): void {
+    this.clearHostTimer();
+    this.hostTimer = this.deps.clock.setTimeout(() => {
+      this.hostTimer = null;
+      this.onEmpty();
+    }, HOST_ABSENT_MS);
+  }
+
+  private clearHostTimer(): void {
+    if (this.hostTimer !== null) this.deps.clock.clearTimeout(this.hostTimer);
+    this.hostTimer = null;
+  }
+
   private clearTimer(): void {
+    for (const h of this.botTimers) this.deps.clock.clearTimeout(h);
+    this.botTimers = [];
     if (this.timer !== null) this.deps.clock.clearTimeout(this.timer);
     this.timer = null;
   }
