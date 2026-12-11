@@ -72,7 +72,7 @@ Monorepo (npm workspaces or pnpm, builder's call):
 
 ### Identity
 
-- Hosts sign in with GitHub (Auth.js). Recruiters have GitHub accounts, so they can host too.
+- Hosts sign in with GitHub (Better Auth; Auth.js is now maintained by the Better Auth team, which recommends Better Auth for new projects). Recruiters have GitHub accounts, so they can host too.
 - Players have no account: nickname only. On join the server issues a random player token; the client keeps it in `localStorage` keyed by room code and sends it on reconnect.
 - Creating a room requires a host session; the web app asks the server to create the room with a short-lived signed token proving the host's identity (shared secret between web and server).
 
@@ -166,7 +166,7 @@ Each step is demoable on its own.
 ## Calls made by Claude (not explicitly confirmed by the author)
 
 - Working name "Riuh".
-- Host login with GitHub via Auth.js; players without accounts.
+- Host login with GitHub via Better Auth; players without accounts.
 - UI language: English (recruiter audience); AI questions follow the input's language.
 - 50 players per room as the target.
 - Hono + `ws` for the server, Drizzle for the database.
