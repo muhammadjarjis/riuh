@@ -7,7 +7,9 @@
   ],
   "scripts": {
     "test": "npm test --workspaces --if-present",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "db:generate": "npm run generate -w @riuh/db",
+    "db:migrate": "npm run migrate -w @riuh/db"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0"

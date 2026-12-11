@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { Room } from './room';
-import type { Clock } from './room';
+import type { Clock, GameResult } from './room';
 import type { Quiz, ServerMessage } from '@riuh/shared';
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -8,7 +8,9 @@ const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** A live socket as the room sees it: recipient 'host' or a playerId. */
 export type Conn = { send(msg: ServerMessage): void; close(code?: number, reason?: string): void };
 
-export const createRegistry = (deps: { clock: Clock; random: () => number }) => {
+export type SaveGame = (owner: { userId: string; quizId: string }, quiz: Quiz, result: GameResult) => Promise<void>;
+
+export const createRegistry = (deps: { clock: Clock; random: () => number; saveGame?: SaveGame }) => {
   const rooms = new Map<string, Room>();
   const conns = new Map<string, Map<string, Conn>>();
 
@@ -20,12 +22,13 @@ export const createRegistry = (deps: { clock: Clock; random: () => number }) => 
   };
 
   return {
-    create(quiz: Quiz): { code: string; hostToken: string } {
+    create(quiz: Quiz, owner?: { userId: string; quizId: string }): { code: string; hostToken: string } {
       const code = newCode();
       const hostToken = randomUUID();
       const roomConns = new Map<string, Conn>();
       const room = new Room(code, hostToken, quiz, {
-        ...deps,
+        clock: deps.clock,
+        random: deps.random,
         send: (recipient, msg) => roomConns.get(recipient)?.send(msg),
       });
       room.onEmpty = () => {
@@ -33,6 +36,12 @@ export const createRegistry = (deps: { clock: Clock; random: () => number }) => 
         rooms.delete(code);
         conns.delete(code);
       };
+      const { saveGame } = deps;
+      if (owner && saveGame) {
+        room.onFinished = (result) => {
+          (async () => saveGame(owner, quiz, result))().catch((err) => console.error('saveGame failed', err));
+        };
+      }
       rooms.set(code, room);
       conns.set(code, roomConns);
       return { code, hostToken };

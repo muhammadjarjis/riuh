@@ -3,7 +3,9 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { demoQuiz, parseClientMessage } from '@riuh/shared';
 import { WebSocketServer, WebSocket } from 'ws';
+import { getQuiz, saveFinishedGame, type Db } from '@riuh/db';
 import { createRegistry } from './registry';
+import { verifyRoomToken } from './room-token';
 import type { Conn } from './registry';
 import type { Room } from './room';
 import type { ClientMessage, ServerMessage } from '@riuh/shared';
@@ -14,16 +16,34 @@ const MAX_DROPPED = 200;
 
 type Binding = { room: Room; code: string; recipient: string; conn: Conn };
 
-export const startServer = async (opts: { port: number }) => {
+export const startServer = async (opts: { port: number; db?: Db; roomSecret?: string }) => {
+  const { db, roomSecret } = opts;
   const registry = createRegistry({
     clock: { now: Date.now, setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (h) => clearTimeout(h as NodeJS.Timeout) },
     random: Math.random, // bots only
+    saveGame: db
+      ? (owner, quiz, result) => saveFinishedGame(db, { hostId: owner.userId, quizId: owner.quizId, quiz, result }).then(() => {})
+      : undefined,
   });
 
   const app = new Hono();
-  app.use('*', cors({ origin: process.env.WEB_ORIGIN ?? 'http://localhost:3000' }));
+  app.use('*', cors({ origin: process.env.WEB_ORIGIN ?? 'http://localhost:3000', allowHeaders: ['Authorization', 'Content-Type'] }));
   app.get('/health', (c) => c.json({ ok: true }));
-  app.post('/rooms', (c) => c.json(registry.create(demoQuiz), 201));
+  app.post('/rooms', async (c) => {
+    const header = c.req.header('Authorization');
+    if (header === undefined) return c.json(registry.create(demoQuiz), 201);
+    const unauthorized = () => c.json({ error: 'unauthorized' }, 401);
+    const m = /^bearer (\S+)$/i.exec(header);
+    if (!m || !db || !roomSecret) return unauthorized();
+    const claims = await verifyRoomToken(m[1], roomSecret);
+    if (!claims) return unauthorized();
+    const quiz = await getQuiz(db, claims.userId, claims.quizId).catch((e) => {
+      console.error('getQuiz failed:', e instanceof Error ? e.message : 'unknown error'); // bad uuid, DB down => 401
+      return null;
+    });
+    if (!quiz) return unauthorized();
+    return c.json(registry.create(quiz, claims), 201);
+  });
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
   wss.on('connection', (ws) => {

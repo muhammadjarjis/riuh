@@ -1,8 +1,11 @@
 import Link from 'next/link';
 import { WarmUp } from '@/components/WarmUp';
 import { DemoButton } from '@/components/DemoButton';
+import { UserMenu } from '@/components/UserMenu';
+import { getUser } from '@/lib/session';
 
-export default function Home() {
+export default async function Home() {
+  const user = await getUser();
   return (
     <WarmUp>
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-8 p-8">
@@ -15,6 +18,12 @@ export default function Home() {
           <Link href="/play" className="text-xl font-bold underline decoration-accent decoration-4 underline-offset-4">
             Join a game
           </Link>
+        </div>
+        <div className="flex flex-wrap items-center gap-6">
+          <Link href={user ? '/dashboard' : '/signin'} className="text-lg font-bold underline decoration-accent decoration-4 underline-offset-4">
+            {user ? 'My quizzes' : 'Sign in to host your own quiz'}
+          </Link>
+          {user && <UserMenu name={user.name} />}
         </div>
       </main>
     </WarmUp>

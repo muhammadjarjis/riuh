@@ -1,0 +1,186 @@
+'use client';
+
+import { useState, useTransition } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import type { Quiz } from '@riuh/shared';
+import { saveQuiz } from '@/app/quizzes/actions';
+import { TIME_LIMITS_MS } from '@riuh/shared';
+import { OptionBadge } from '@/components/host/OptionBadge';
+import {
+  addOption,
+  addQuestion,
+  moveQuestion,
+  removeOption,
+  removeQuestion,
+  setOption,
+} from '@/lib/editor';
+
+const field = 'w-full border-[3px] border-ink bg-paper p-2 text-lg';
+const small = 'btn px-3 py-1 text-base';
+
+export function QuizEditor({ id, initial }: { id: string | null; initial: Quiz }) {
+  const router = useRouter();
+  const [quiz, setQuiz] = useState(initial);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [pending, start] = useTransition();
+  const err = (path: string) =>
+    errors[path] && (
+      <p role="alert" className="border-l-4 border-accent pl-2 font-semibold">
+        {errors[path]}
+      </p>
+    );
+  const update = (f: (s: Quiz) => Quiz) => setQuiz(f);
+
+  const save = () =>
+    start(async () => {
+      try {
+        const res = await saveQuiz(id, quiz);
+        if (res.ok) router.push('/dashboard');
+        else setErrors(res.errors);
+      } catch {
+        setErrors({ '': 'Could not save. Try again.' });
+      }
+    });
+
+  return (
+    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-6 sm:p-8">
+      <h1 className="font-display text-5xl font-extrabold">{id ? 'Edit quiz' : 'New quiz'}</h1>
+      {err('')}
+
+      <label className="flex flex-col gap-1 text-lg font-bold">
+        Title
+        <input
+          className={field}
+          aria-label="Title"
+          value={quiz.title}
+          maxLength={80}
+          onChange={(e) => update((s) => ({ ...s, title: e.target.value }))}
+        />
+        {err('title')}
+      </label>
+
+      {quiz.questions.map((q, qi) => (
+        <fieldset key={qi} className="flex flex-col gap-4 border-[3px] border-ink bg-paper-deep p-4">
+          <legend className="bg-paper px-2 font-display text-xl font-extrabold">Question {qi + 1}</legend>
+          <label className="flex flex-col gap-1 font-bold">
+            Question
+            <textarea
+              className={field}
+              aria-label={`Question ${qi + 1} prompt`}
+              rows={2}
+              maxLength={200}
+              value={q.prompt}
+              onChange={(e) =>
+                update((s) => ({ ...s, questions: s.questions.map((x, i) => (i === qi ? { ...x, prompt: e.target.value } : x)) }))
+              }
+            />
+            {err(`questions.${qi}.prompt`)}
+          </label>
+
+          <div className="flex flex-col gap-3" role="radiogroup" aria-label={`Question ${qi + 1} correct answer`}>
+            {q.options.map((o, oi) => (
+              <div key={oi} className="flex flex-col gap-1">
+                <div className="flex items-center gap-2">
+                  <span className="hidden sm:block">
+                    <OptionBadge index={oi} />
+                  </span>
+                  <input
+                    className={field}
+                    aria-label={`Question ${qi + 1} option ${'ABCD'[oi]}`}
+                    maxLength={80}
+                    value={o}
+                    onChange={(e) => update((s) => setOption(s, qi, oi, e.target.value))}
+                  />
+                  <label className="flex shrink-0 items-center gap-1 font-bold">
+                    <input
+                      type="radio"
+                      name={`correct-${qi}`}
+                      aria-label={`Option ${'ABCD'[oi]} is the correct answer`}
+                      className="size-5 accent-[#111]"
+                      checked={q.correctIndex === oi}
+                      onChange={() =>
+                        update((s) => ({
+                          ...s,
+                          questions: s.questions.map((x, i) => (i === qi ? { ...x, correctIndex: oi } : x)),
+                        }))
+                      }
+                    />
+                    Correct
+                  </label>
+                  <button
+                    type="button"
+                    className={small}
+                    disabled={q.options.length <= 2}
+                    aria-label={`Remove option ${'ABCD'[oi]} of question ${qi + 1}`}
+                    onClick={() => update((s) => removeOption(s, qi, oi))}
+                  >
+                    ×
+                  </button>
+                </div>
+                {err(`questions.${qi}.options.${oi}`)}
+              </div>
+            ))}
+            {err(`questions.${qi}.options`)}
+            {err(`questions.${qi}.correctIndex`)}
+            <button type="button" className={`${small} self-start`} disabled={q.options.length >= 4} onClick={() => update((s) => addOption(s, qi))}>
+              Add option
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <label className="flex flex-col gap-1 font-bold">
+              Time limit
+              <select
+                className={field}
+                value={q.timeLimitMs}
+                onChange={(e) =>
+                  update((s) => ({
+                    ...s,
+                    questions: s.questions.map((x, i) => (i === qi ? { ...x, timeLimitMs: Number(e.target.value) } : x)),
+                  }))
+                }
+              >
+                {TIME_LIMITS_MS.map((ms) => (
+                  <option key={ms} value={ms}>
+                    {ms / 1000} s
+                  </option>
+                ))}
+              </select>
+              {err(`questions.${qi}.timeLimitMs`)}
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={small} disabled={qi === 0} onClick={() => update((s) => moveQuestion(s, qi, -1))}>
+                Move up
+              </button>
+              <button
+                type="button"
+                className={small}
+                disabled={qi === quiz.questions.length - 1}
+                onClick={() => update((s) => moveQuestion(s, qi, 1))}
+              >
+                Move down
+              </button>
+              <button type="button" className={small} disabled={quiz.questions.length <= 1} onClick={() => update((s) => removeQuestion(s, qi))}>
+                Remove question
+              </button>
+            </div>
+          </div>
+        </fieldset>
+      ))}
+      {err('questions')}
+
+      <div className="flex flex-wrap items-center gap-4">
+        <button type="button" className="btn" disabled={quiz.questions.length >= 30} onClick={() => update(addQuestion)}>
+          Add question
+        </button>
+        <button type="button" className="btn btn-accent text-xl" disabled={pending} onClick={save}>
+          {pending ? 'Saving…' : 'Save'}
+        </button>
+        <Link href="/dashboard" className="font-bold underline decoration-accent decoration-4 underline-offset-4">
+          Cancel
+        </Link>
+      </div>
+    </main>
+  );
+}

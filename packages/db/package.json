@@ -1,0 +1,26 @@
+{
+  "name": "@riuh/db",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./test-helpers": "./test/helpers.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "generate": "drizzle-kit generate",
+    "migrate": "drizzle-kit migrate"
+  },
+  "dependencies": {
+    "@riuh/shared": "*",
+    "drizzle-orm": "^0.45.4",
+    "postgres": "^3.4.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "drizzle-kit": "^0.31.11",
+    "vitest": "^3.0.0"
+  }
+}

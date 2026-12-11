@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { SERVER_URL } from '@/lib/server';
+import { openRoom } from '@/lib/rooms';
 
 export function DemoButton() {
   const router = useRouter();
@@ -13,11 +13,7 @@ export function DemoButton() {
     setBusy(true);
     setFailed(false);
     try {
-      const res = await fetch(`${SERVER_URL}/rooms`, { method: 'POST' });
-      if (!res.ok) throw new Error(String(res.status));
-      const { code, hostToken } = (await res.json()) as { code: string; hostToken: string };
-      sessionStorage.setItem(`riuh:host:${code}`, hostToken);
-      router.push(`/host/${code}`);
+      router.push(`/host/${await openRoom()}`);
     } catch {
       setFailed(true);
       setBusy(false);

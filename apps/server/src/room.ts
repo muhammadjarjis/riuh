@@ -15,6 +15,14 @@ export type RoomDeps = {
   send: (recipient: string /* 'host' | playerId */, msg: ServerMessage) => void;
 };
 
+export type GameResult = {
+  startedAt: number;
+  endedAt: number;
+  questionsPlayed: number;
+  players: Array<{ id: string; nickname: string; score: number; totalAnswerMs: number }>;
+  answers: Array<{ questionIndex: number; playerId: string; choice: number; receivedAt: number; points: number }>;
+};
+
 export const MAX_PLAYERS = 50;
 export const ANSWER_GRACE_MS = 500;
 export const HOST_ABSENT_MS = 10 * 60_000;
@@ -42,7 +50,12 @@ export class Room {
   private nextPlayerNo = 1;
   private hostTimer: unknown = null; // separate from the question timer: phase changes must not clear it
   private botTimers: unknown[] = [];
+  private startedAt: number | null = null;
+  private finished = false;
+  private revealed = 0; // questions that reached reveal; an aborted one is never scored
+  private recorded: GameResult['answers'] = [];
   onEmpty: () => void = () => {};
+  onFinished: (result: GameResult) => void = () => {};
 
   constructor(
     readonly code: string,
@@ -190,6 +203,7 @@ export class Room {
     const question = this.quiz.questions[index];
     this.questionIndex = index;
     this.questionStart = this.deps.clock.now();
+    this.startedAt ??= this.questionStart;
     this.endsAt = this.questionStart + question.timeLimitMs;
     this.reveal = null;
     for (const p of this.players.values()) p.answer = null;
@@ -218,7 +232,17 @@ export class Room {
       points[p.id] = scoreMultipleChoice(p.answer.choice === question.correctIndex, p.answer.elapsedMs, question.timeLimitMs);
       p.score += points[p.id];
       p.totalAnswerMs += p.answer.elapsedMs;
+      if (!p.isBot) {
+        this.recorded.push({
+          questionIndex: this.questionIndex,
+          playerId: p.id,
+          choice: p.answer.choice,
+          receivedAt: this.questionStart + p.answer.elapsedMs,
+          points: points[p.id],
+        });
+      }
     }
+    this.revealed++;
     this.reveal = { correctIndex: question.correctIndex, counts, points };
     this.setPhase('reveal');
   }
@@ -227,6 +251,18 @@ export class Room {
     this.clearTimer();
     this.phase = phase;
     this.broadcast();
+    if (phase === 'podium' && !this.finished && this.revealed > 0) {
+      this.finished = true;
+      this.onFinished({
+        startedAt: this.startedAt!,
+        endedAt: this.deps.clock.now(),
+        questionsPlayed: this.revealed,
+        players: [...this.players.values()]
+          .filter((p) => !p.isBot)
+          .map(({ id, nickname, score, totalAnswerMs }) => ({ id, nickname, score, totalAnswerMs })),
+        answers: this.recorded,
+      });
+    }
   }
 
   private scheduleBots(bots: Player[]): void {

@@ -1,0 +1,12 @@
+import { PGlite } from '@electric-sql/pglite';
+import { drizzle } from 'drizzle-orm/pglite';
+import { migrate } from 'drizzle-orm/pglite/migrator';
+import { fileURLToPath } from 'node:url';
+import * as schema from '../src/schema';
+import type { Db } from '../src/client';
+
+export const createTestDb = async (): Promise<Db> => {
+  const db = drizzle(new PGlite(), { schema });
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
+  return db;
+};
