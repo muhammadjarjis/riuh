@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { demoQuiz, parseClientMessage } from '../src/index';
+import { demoQuiz, parseClientMessage, quizInputSchema } from '../src/index';
 
 const join = (nickname: string) => JSON.stringify({ type: 'player:join', code: 'ABC234', nickname });
 
@@ -54,16 +54,12 @@ describe('answer values', () => {
 });
 
 describe('demoQuiz', () => {
-  it('has 6 valid questions', () => {
+  it('has 6 valid questions covering all four types', () => {
     expect(demoQuiz.questions).toHaveLength(6);
-    for (const q of demoQuiz.questions) {
-      if (q.type !== 'multiple_choice') throw new Error('demo is multiple choice until Task 3');
-      expect(q.options.length).toBeGreaterThanOrEqual(2);
-      expect(q.options.length).toBeLessThanOrEqual(4);
-      expect(Number.isInteger(q.correctIndex)).toBe(true);
-      expect(q.correctIndex).toBeGreaterThanOrEqual(0);
-      expect(q.correctIndex).toBeLessThan(q.options.length);
-      expect(q.timeLimitMs).toBe(20000);
-    }
+    expect(demoQuiz.questions.map((q) => q.type)).toEqual([
+      'multiple_choice', 'multiple_choice', 'number', 'map', 'order', 'multiple_choice',
+    ]);
+    expect(quizInputSchema.safeParse(demoQuiz).success).toBe(true);
+    for (const q of demoQuiz.questions) expect(q.timeLimitMs).toBe(20000);
   });
 });

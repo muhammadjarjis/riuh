@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { demoQuiz } from '@riuh/shared';
 import { Room, type GameResult } from '../src/room';
-import { asChoice, choice, correctOf, createFakeClock, type FakeClock } from './fake-clock';
+import { asChoice, choice, correctOf, createFakeClock, mcDemo, type FakeClock } from './fake-clock';
 
 let clock: FakeClock;
 let room: Room;
@@ -12,11 +12,11 @@ const join = (nick: string) => {
   if ('error' in r) throw new Error(r.error);
   return r.playerId;
 };
-const correct = (i: number) => correctOf(demoQuiz.questions[i]);
+const correct = (i: number) => correctOf(mcDemo.questions[i]);
 
 beforeEach(() => {
   clock = createFakeClock();
-  room = new Room('ABC123', 'host-token', demoQuiz, { clock, random: () => 0.5, send: () => {} });
+  room = new Room('ABC123', 'host-token', mcDemo, { clock, random: () => 0.5, send: () => {} });
   onFinished = vi.fn();
   room.onFinished = onFinished;
 });
@@ -28,22 +28,22 @@ describe('Room results', () => {
     room.addBots(2);
     const t0 = clock.now();
     room.start();
-    for (let i = 0; i < demoQuiz.questions.length; i++) {
+    for (let i = 0; i < mcDemo.questions.length; i++) {
       if (i === 0) clock.tick(2000);
       room.answer(a, i, choice(correct(i)));
-      clock.tick(demoQuiz.questions[i].timeLimitMs + 600); // question times out, reveal
+      clock.tick(mcDemo.questions[i].timeLimitMs + 600); // question times out, reveal
       room.next(); // leaderboard
       room.next(); // next question or podium
     }
     expect(room.phase).toBe('podium');
     expect(onFinished).toHaveBeenCalledTimes(1);
     const r = onFinished.mock.calls[0][0];
-    expect(r.questionsPlayed).toBe(demoQuiz.questions.length);
+    expect(r.questionsPlayed).toBe(mcDemo.questions.length);
     expect(r.startedAt).toBe(t0);
     expect(r.players.map((p) => p.id).sort()).toEqual([a, idle].sort());
     expect(r.players.find((p) => p.id === idle)).toMatchObject({ nickname: 'Budi', score: 0 });
     expect(r.answers.every((x) => x.playerId === a)).toBe(true);
-    expect(r.answers).toHaveLength(demoQuiz.questions.length);
+    expect(r.answers).toHaveLength(mcDemo.questions.length);
     expect(r.answers[0]).toMatchObject({ questionIndex: 0, value: choice(correct(0)), receivedAt: t0 + 2000 });
     room.next(); // podium -> ended
     expect(onFinished).toHaveBeenCalledTimes(1);

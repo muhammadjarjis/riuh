@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { demoQuiz, type QuizInput } from '@riuh/shared';
-import { createQuiz, deleteQuiz, getQuiz, listQuizzes, quizzes, updateQuiz, user, type Db } from '../src/index';
+import { questions, createQuiz, deleteQuiz, getQuiz, listQuizzes, quizzes, updateQuiz, user, type Db } from '../src/index';
 import { createTestDb } from './helpers';
 
 const mkUser = (db: Db, id: string) =>
@@ -23,6 +23,14 @@ describe('quizzes', () => {
   it('round-trips with questions in order', async () => {
     const id = await createQuiz(db, 'u1', demoQuiz);
     expect(await getQuiz(db, 'u1', id)).toEqual({ id, ...demoQuiz });
+  });
+
+  it('loads a step-2 style row with the old payload', async () => {
+    const id = await createQuiz(db, 'u1', quiz(1));
+    await db.update(questions).set({ payload: { options: ['a', 'b'], correctIndex: 1 } }).where(eq(questions.quizId, id));
+    expect((await getQuiz(db, 'u1', id))!.questions[0]).toEqual({
+      type: 'multiple_choice', prompt: 'Q0', options: ['a', 'b'], correctIndex: 1, timeLimitMs: 20000,
+    });
   });
 
   it('hides quizzes from other owners', async () => {

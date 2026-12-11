@@ -1,5 +1,5 @@
 import type { Clock } from '../src/room';
-import type { AnswerValue, MultipleChoiceQuestion, Question } from '@riuh/shared';
+import { demoQuiz, type AnswerValue, type MultipleChoiceQuestion, type Question, type Quiz } from '@riuh/shared';
 
 export type FakeClock = Clock & { tick(ms: number): void; skip(ms: number): void; time: number };
 
@@ -42,3 +42,6 @@ export const createFakeClock = (start = 1_000_000): FakeClock => {
 export const choice = (index: number): AnswerValue => ({ kind: 'choice', index });
 export const correctOf = (q: Question): number => (q as MultipleChoiceQuestion).correctIndex;
 export const asChoice = (r: unknown) => r as { kind: 'choice'; correctIndex: number; counts: number[] };
+
+/** The demo's multiple-choice questions only, for tests that answer with choices. */
+export const mcDemo: Quiz = { ...demoQuiz, questions: demoQuiz.questions.filter((q) => q.type === 'multiple_choice') };

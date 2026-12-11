@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { demoQuiz, rankPlayers, type ServerMessage } from '@riuh/shared';
 import { Room } from '../src/room';
-import { asChoice, choice, correctOf, createFakeClock, type FakeClock } from './fake-clock';
+import { asChoice, choice, correctOf, createFakeClock, mcDemo, type FakeClock } from './fake-clock';
 
 let clock: FakeClock;
 let sent: Array<{ to: string; msg: ServerMessage }>;
@@ -130,13 +130,14 @@ describe('Room', () => {
   });
 
   it('next() through the last question reaches podium with ranking from rankPlayers', () => {
+    room = new Room('ABC123', 'host-token', mcDemo, { clock, random: Math.random, send: (to, msg) => sent.push({ to, msg }) });
     const a = joinOk('Rina');
     const b = joinOk('Budi');
     room.start();
-    for (let q = 0; q < demoQuiz.questions.length; q++) {
+    for (let q = 0; q < mcDemo.questions.length; q++) {
       clock.tick(2000);
-      room.answer(a.playerId, q, choice(correctOf(demoQuiz.questions[q])));
-      room.answer(b.playerId, q, choice((correctOf(demoQuiz.questions[q]) + 1) % 4));
+      room.answer(a.playerId, q, choice(correctOf(mcDemo.questions[q])));
+      room.answer(b.playerId, q, choice((correctOf(mcDemo.questions[q]) + 1) % 4));
       expect(room.phase).toBe('reveal');
       room.next();
       expect(room.phase).toBe('leaderboard');
@@ -145,7 +146,7 @@ describe('Room', () => {
     expect(room.phase).toBe('podium');
     const snap = room.snapshotFor('host');
     const expected = rankPlayers(
-      snap.players.map((p) => ({ id: p.id, score: p.score, totalAnswerMs: 2000 * 6 })),
+      snap.players.map((p) => ({ id: p.id, score: p.score, totalAnswerMs: 2000 * mcDemo.questions.length })),
     ).map((p) => ({ id: p.id, rank: p.rank }));
     expect(snap.ranking).toEqual(expected);
     expect(snap.ranking[0]).toEqual({ id: a.playerId, rank: 1 });

@@ -1,23 +1,19 @@
 import { and, asc, count, desc, eq, sql } from 'drizzle-orm';
-import type { Quiz, QuizInput } from '@riuh/shared';
+import type { Question, Quiz, QuizInput } from '@riuh/shared';
 import type { Db } from './client';
 import { questions, quizzes } from './schema';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 const questionRows = (quizId: string, input: QuizInput) =>
-  input.questions.map((q, position) => {
-    // shortcut: only multiple choice persists until Task 3 maps the other types
-    if (q.type !== 'multiple_choice') throw new Error(`Saving ${q.type} questions is not supported yet`);
-    return {
-      quizId,
-      position,
-      type: q.type,
-      prompt: q.prompt,
-      payload: { options: q.options, correctIndex: q.correctIndex },
-      timeLimitMs: q.timeLimitMs,
-    };
-  });
+  input.questions.map(({ type, prompt, timeLimitMs, ...payload }, position) => ({
+    quizId,
+    position,
+    type,
+    prompt,
+    payload,
+    timeLimitMs,
+  }));
 
 const ownedBy = (ownerId: string, quizId: string) =>
   and(eq(quizzes.id, quizId), eq(quizzes.ownerId, ownerId));
@@ -51,13 +47,8 @@ export const getQuiz = async (
   return {
     id: quiz.id,
     title: quiz.title,
-    questions: rows.map((r) => ({
-      type: 'multiple_choice' as const,
-      prompt: r.prompt,
-      options: r.payload.options,
-      correctIndex: r.payload.correctIndex,
-      timeLimitMs: r.timeLimitMs,
-    })),
+    // payload holds every per-type field; step-2 rows ({ options, correctIndex }) fit as-is
+    questions: rows.map((r) => ({ type: r.type, prompt: r.prompt, ...r.payload, timeLimitMs: r.timeLimitMs }) as Question),
   };
 };
 
