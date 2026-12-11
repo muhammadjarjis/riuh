@@ -71,7 +71,11 @@ test('host a saved quiz and read its results', async ({ browser }) => {
   await expect(host.getByRole('heading', { name: 'Podium' })).toBeVisible();
 
   // Past games -> results
-  await host.goto('/dashboard');
+  // saving is fire-and-forget: reload until the past game shows up
+  await expect(async () => {
+    await host.goto('/dashboard');
+    await expect(host.getByRole('link', { name: 'E2E Quiz' })).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
   await host.getByRole('link', { name: 'E2E Quiz' }).click();
   await host.waitForURL(/\/games\/[0-9a-f-]+$/);
 
