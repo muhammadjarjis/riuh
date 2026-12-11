@@ -7,7 +7,7 @@ import { useShown } from './useShown';
 export function OrderReveal({ reveal, answered, animate = true }: { reveal: RevealOf<'order'>; answered: number; animate?: boolean }) {
   const shown = useShown(animate);
   return (
-    <ol className="flex flex-1 flex-col justify-center gap-4">
+    <ol className="still flex flex-1 flex-col justify-center gap-4">
       {reveal.items.map((item, i) => {
         const n = reveal.correctAtPosition[i] ?? 0;
         return (

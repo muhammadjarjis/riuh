@@ -20,7 +20,7 @@ export function NumberReveal({ min, max, unit, reveal, animate = true }: Props) 
   const within = withinFraction(guesses, answer, 0.1, max - min);
 
   return (
-    <div className="flex flex-1 flex-col justify-center gap-10">
+    <div className="still flex flex-1 flex-col justify-center gap-10">
       <p className="font-display text-4xl font-extrabold" aria-live="polite">
         {within} of {guesses.length} {guesses.length === 1 ? 'player' : 'players'} within 10%
       </p>
