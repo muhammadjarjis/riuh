@@ -8,6 +8,9 @@ import { getDb } from './db';
 type Env = Record<string, string | undefined>;
 
 export const createAuth = (env: Env, db: Db) => {
+  if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32) {
+    throw new Error('BETTER_AUTH_SECRET is required (at least 32 characters)');
+  }
   const devLogin = env.AUTH_DEV_LOGIN === '1';
   if (devLogin && env.VERCEL_ENV === 'production') {
     throw new Error('AUTH_DEV_LOGIN=1 is not allowed in production');

@@ -6,6 +6,10 @@ const base = { BETTER_AUTH_SECRET: 'x'.repeat(40), BETTER_AUTH_URL: 'http://loca
 const db = {} as Db;
 
 describe('createAuth', () => {
+  it('requires a BETTER_AUTH_SECRET of at least 32 chars', () => {
+    expect(() => createAuth({}, db)).toThrow('BETTER_AUTH_SECRET is required');
+    expect(() => createAuth({ BETTER_AUTH_SECRET: 'short' }, db)).toThrow('BETTER_AUTH_SECRET is required');
+  });
   it('throws when dev login is on in production', () => {
     expect(() => createAuth({ ...base, AUTH_DEV_LOGIN: '1', VERCEL_ENV: 'production' }, db)).toThrow();
   });

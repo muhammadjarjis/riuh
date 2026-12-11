@@ -16,9 +16,13 @@ export function SignInForm({ github, devLogin }: { github: boolean; devLogin: bo
     const email = String(f.get('email'));
     const password = String(f.get('password'));
     // Sign up on first use; an existing account falls through to sign-in.
-    await authClient.signUp.email({ name, email, password });
-    const res = await authClient.signIn.email({ email, password });
-    if (res.error) return setError('Sign-in failed');
+    try {
+      await authClient.signUp.email({ name, email, password });
+      const res = await authClient.signIn.email({ email, password });
+      if (res.error) return setError('Sign-in failed');
+    } catch {
+      return setError('Sign-in failed');
+    }
     router.push('/dashboard');
     router.refresh();
   };
