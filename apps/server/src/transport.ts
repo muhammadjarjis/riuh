@@ -25,7 +25,7 @@ export const startServer = async (opts: { port: number }) => {
   app.get('/health', (c) => c.json({ ok: true }));
   app.post('/rooms', (c) => c.json(registry.create(demoQuiz), 201));
 
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
   wss.on('connection', (ws) => {
     let binding: Binding | null = null;
     let windowStart = 0;

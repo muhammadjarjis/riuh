@@ -94,6 +94,15 @@ describe('transport', () => {
     await other.next((m) => m.type === 'pong');
   });
 
+  it('oversize frame closes with 1009; others unaffected', async () => {
+    const other = await connect();
+    const big = await connect();
+    big.ws.send('x'.repeat(20 * 1024));
+    expect(await big.closed).toBe(1009);
+    send(other, { type: 'ping', clientTime: 1 });
+    await other.next((m) => m.type === 'pong');
+  });
+
   it('player resume with token yields same playerId', async () => {
     const { code } = await makeRoom();
     const { c, joined } = await join(code, 'ann');
