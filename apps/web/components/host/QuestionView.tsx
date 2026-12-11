@@ -4,7 +4,7 @@ import type { RoomSnapshot } from '@riuh/shared';
 import { useCountdown } from '@/lib/useCountdown';
 import { OptionBadge } from './OptionBadge';
 
-export function QuestionView({ snapshot, offset }: { snapshot: RoomSnapshot; offset: number }) {
+export function QuestionView({ snapshot, offset, offsetReady }: { snapshot: RoomSnapshot; offset: number; offsetReady: boolean }) {
   const { question, players, endsAt } = snapshot;
   const left = useCountdown(endsAt, offset);
   if (!question) return null;
@@ -15,10 +15,10 @@ export function QuestionView({ snapshot, offset }: { snapshot: RoomSnapshot; off
     <div className="flex flex-1 flex-col gap-8">
       <div className="flex items-center gap-6">
         <div className="h-5 flex-1 border-[3px] border-ink bg-paper">
-          <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
+          <div className="h-full bg-accent" style={{ width: `${offsetReady ? pct : 100}%` }} />
         </div>
         <p className="w-28 text-right font-display text-6xl font-extrabold tabular-nums" aria-label="Seconds left">
-          {Math.ceil(left / 1000)}
+          {offsetReady ? Math.ceil(left / 1000) : '–'}
         </p>
       </div>
       <h2 className="font-display text-[clamp(2.25rem,5vw,4.5rem)] font-extrabold leading-tight">{question.prompt}</h2>

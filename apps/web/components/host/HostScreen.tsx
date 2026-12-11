@@ -35,7 +35,7 @@ export function HostScreen({ code }: { code: string }) {
 }
 
 function HostRoom({ code, hostToken }: { code: string; hostToken: string }) {
-  const { snapshot, offset, send, error, status } = useRoom(code, { kind: 'host', hostToken });
+  const { snapshot, offset, offsetReady, send, error, status } = useRoom(code, { kind: 'host', hostToken });
 
   if (error === 'bad_token') return <Notice>This screen can only be opened by the host</Notice>;
   if (error === 'room_not_found') return <Notice>This room no longer exists</Notice>;
@@ -53,7 +53,7 @@ function HostRoom({ code, hostToken }: { code: string; hostToken: string }) {
         )}
         <span className="ml-auto flex items-center gap-2 text-base text-ink-soft" role="status">
           <span className={`size-3 border-2 border-ink ${status === 'open' ? 'bg-accent' : 'bg-paper'}`} aria-hidden />
-          {status === 'open' ? 'Connected' : status === 'connecting' ? 'Connecting…' : 'Reconnecting…'}
+          {status === 'open' ? 'Connected' : status === 'connecting' ? 'Connecting…' : status === 'closed' ? 'Disconnected' : 'Reconnecting…'}
         </span>
         {phase && phase !== 'lobby' && phase !== 'podium' && phase !== 'ended' && (
           <button className="btn !px-3 !py-1 text-base" onClick={() => send({ type: 'host:end' })}>
@@ -63,7 +63,7 @@ function HostRoom({ code, hostToken }: { code: string; hostToken: string }) {
       </header>
       {!snapshot && <p className="text-2xl">Connecting to the room…</p>}
       {snapshot?.phase === 'lobby' && <Lobby snapshot={snapshot} send={send} />}
-      {snapshot?.phase === 'question' && <QuestionView snapshot={snapshot} offset={offset} />}
+      {snapshot?.phase === 'question' && <QuestionView snapshot={snapshot} offset={offset} offsetReady={offsetReady} />}
       {snapshot?.phase === 'reveal' && <RevealView snapshot={snapshot} send={send} />}
       {snapshot?.phase === 'leaderboard' && <LeaderboardView snapshot={snapshot} send={send} />}
       {snapshot?.phase === 'podium' && <PodiumView snapshot={snapshot} send={send} />}

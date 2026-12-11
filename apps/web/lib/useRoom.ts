@@ -6,7 +6,7 @@ import { computeOffset } from './clock';
 import { WS_URL } from './server';
 
 export type RoomRole = { kind: 'host'; hostToken: string } | { kind: 'player'; nickname?: string };
-export type RoomStatus = 'connecting' | 'open' | 'reconnecting';
+export type RoomStatus = 'connecting' | 'open' | 'reconnecting' | 'closed';
 
 const PINGS = 3;
 const PING_GAP_MS = 150;
@@ -24,6 +24,7 @@ export const playerTokenKey = (code: string) => `riuh:player:${code}`;
 export function useRoom(code: string, role: RoomRole) {
   const [snapshot, setSnapshot] = useState<RoomSnapshot | null>(null);
   const [offset, setOffset] = useState(0);
+  const [offsetReady, setOffsetReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<RoomStatus>('connecting');
   // Player only: no usable token, so the UI must ask for a nickname.
@@ -94,6 +95,7 @@ export function useRoom(code: string, role: RoomRole) {
         if (msg.type === 'pong') {
           offsets.push(computeOffset(msg.clientTime, msg.serverTime, Date.now()));
           setOffset(median(offsets));
+          setOffsetReady(true);
         } else if (msg.type === 'state') {
           setSnapshot(msg.snapshot);
           setError(null);
@@ -110,6 +112,7 @@ export function useRoom(code: string, role: RoomRole) {
             setNeedsNickname(true);
           } else if (FATAL.has(msg.code)) {
             closed = true;
+            setStatus('closed');
             ws.close();
           }
         }
@@ -133,5 +136,5 @@ export function useRoom(code: string, role: RoomRole) {
     };
   }, [code, kind, hostToken, send, tryJoin]);
 
-  return { snapshot, offset, send, error, status, needsNickname };
+  return { snapshot, offset, offsetReady, send, error, status, needsNickname };
 }
