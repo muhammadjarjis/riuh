@@ -1,19 +1,15 @@
 import { z } from 'zod';
 import type { Quiz } from './quiz';
 
+export const TIME_LIMITS_MS = [10000, 20000, 30000, 45000, 60000] as const;
+
 const multipleChoice = z
   .object({
     type: z.literal('multiple_choice'),
     prompt: z.string().min(1).max(200),
     options: z.array(z.string().min(1).max(80)).min(2).max(4),
     correctIndex: z.number().int().nonnegative(),
-    timeLimitMs: z.union([
-      z.literal(10000),
-      z.literal(20000),
-      z.literal(30000),
-      z.literal(45000),
-      z.literal(60000),
-    ]),
+    timeLimitMs: z.literal(TIME_LIMITS_MS),
   })
   .refine((q) => q.correctIndex < q.options.length, { path: ['correctIndex'] });
 

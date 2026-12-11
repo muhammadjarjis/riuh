@@ -1,6 +1,5 @@
 import type { MultipleChoiceQuestion, Quiz } from '@riuh/shared';
 
-export const TIME_LIMITS_MS = [10000, 20000, 30000, 45000, 60000];
 const MAX_OPTIONS = 4;
 const MIN_OPTIONS = 2;
 

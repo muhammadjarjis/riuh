@@ -9,7 +9,7 @@ export function DeleteQuizButton({ id, title }: { id: string; title: string }) {
 
   const remove = () => {
     if (!window.confirm(`Delete "${title}"? Past games keep their results.`)) return;
-    start(async () => setFailed(!(await deleteQuiz(id)).ok));
+    start(async () => setFailed(!(await deleteQuiz(id).catch(() => ({ ok: false }))).ok));
   };
 
   return (

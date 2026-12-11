@@ -5,9 +5,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { Quiz } from '@riuh/shared';
 import { saveQuiz } from '@/app/quizzes/actions';
+import { TIME_LIMITS_MS } from '@riuh/shared';
 import { OptionBadge } from '@/components/host/OptionBadge';
 import {
-  TIME_LIMITS_MS,
   addOption,
   addQuestion,
   moveQuestion,
@@ -34,9 +34,13 @@ export function QuizEditor({ id, initial }: { id: string | null; initial: Quiz }
 
   const save = () =>
     start(async () => {
-      const res = await saveQuiz(id, quiz);
-      if (res.ok) router.push('/dashboard');
-      else setErrors(res.errors);
+      try {
+        const res = await saveQuiz(id, quiz);
+        if (res.ok) router.push('/dashboard');
+        else setErrors(res.errors);
+      } catch {
+        setErrors({ '': 'Could not save. Try again.' });
+      }
     });
 
   return (
@@ -74,7 +78,7 @@ export function QuizEditor({ id, initial }: { id: string | null; initial: Quiz }
             {err(`questions.${qi}.prompt`)}
           </label>
 
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-3" role="radiogroup" aria-label={`Question ${qi + 1} correct answer`}>
             {q.options.map((o, oi) => (
               <div key={oi} className="flex flex-col gap-1">
                 <div className="flex items-center gap-2">
@@ -92,6 +96,7 @@ export function QuizEditor({ id, initial }: { id: string | null; initial: Quiz }
                     <input
                       type="radio"
                       name={`correct-${qi}`}
+                      aria-label={`Option ${'ABCD'[oi]} is the correct answer`}
                       className="size-5 accent-[#111]"
                       checked={q.correctIndex === oi}
                       onChange={() =>

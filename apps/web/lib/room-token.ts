@@ -1,6 +1,6 @@
+import 'server-only';
 import { SignJWT } from 'jose';
 
-// Server-only: import from server actions, never from client components.
 export const signRoomToken = async (userId: string, quizId: string): Promise<string> => {
   const secret = process.env.ROOM_SECRET;
   if (!secret || secret.length < 32) throw new Error('ROOM_SECRET must be set (32+ chars)');

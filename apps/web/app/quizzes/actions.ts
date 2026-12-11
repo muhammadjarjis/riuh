@@ -18,22 +18,32 @@ export async function saveQuiz(id: string | null, input: unknown): Promise<SaveR
     for (const issue of parsed.error.issues) errors[issue.path.join('.')] ??= issue.message;
     return { ok: false, errors };
   }
-  const db = getDb();
-  if (id === null) {
-    const newId = await createQuiz(db, user.id, parsed.data);
+  try {
+    const db = getDb();
+    if (id === null) {
+      const newId = await createQuiz(db, user.id, parsed.data);
+      revalidatePath('/dashboard');
+      return { ok: true, id: newId };
+    }
+    if (!isUuid(id) || !(await updateQuiz(db, user.id, id, parsed.data))) return { ok: false, errors: { '': 'Quiz not found.' } };
     revalidatePath('/dashboard');
-    return { ok: true, id: newId };
+    return { ok: true, id };
+  } catch (e) {
+    console.error('saveQuiz failed', e);
+    return { ok: false, errors: { '': 'Could not save. Try again.' } };
   }
-  if (!isUuid(id) || !(await updateQuiz(db, user.id, id, parsed.data))) return { ok: false, errors: { '': 'Quiz not found.' } };
-  revalidatePath('/dashboard');
-  return { ok: true, id };
 }
 
 export async function deleteQuiz(id: string): Promise<{ ok: boolean }> {
   const user = await requireUser();
-  const ok = isUuid(id) && (await dbDeleteQuiz(getDb(), user.id, id));
-  if (ok) revalidatePath('/dashboard');
-  return { ok };
+  try {
+    const ok = isUuid(id) && (await dbDeleteQuiz(getDb(), user.id, id));
+    if (ok) revalidatePath('/dashboard');
+    return { ok };
+  } catch (e) {
+    console.error('deleteQuiz failed', e);
+    return { ok: false };
+  }
 }
 
 /** Short-lived token for the game server; null when the quiz is not the caller's. */
