@@ -3,6 +3,7 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef, useState } from 'react';
 import { normalizeLng } from '@/lib/play';
+import { medianKm, pinDistancesKm, ringPolygon } from '@/lib/reveal';
 
 export type LatLng = { lat: number; lng: number };
 
@@ -16,21 +17,23 @@ export type MapViewProps = {
   /** Called on every move with the map centre; the fallback calls it with null while its inputs are invalid. */
   onCenterChange?: (center: LatLng | null) => void;
   onPick?: (point: LatLng) => void;
+  /** View mode: drop the pins in one by one (skipped under prefers-reduced-motion). Default true. */
+  animate?: boolean;
   className?: string;
 };
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 const STYLE_TIMEOUT_MS = 8000;
 
-/** Only 'crosshair' mode is implemented; pins, target, rings, view and pick are reserved for the reveal and host screens. */
-export function MapView({ mode, center = { lat: 0, lng: 115 }, zoom = 3, onCenterChange, className = '' }: MapViewProps) {
+/** 'crosshair' and 'view' (read-only: fits target and pins, draws rings) are implemented; 'pick' is reserved. */
+export function MapView({ mode, center = { lat: 0, lng: 115 }, zoom = mode === 'view' ? 1.2 : 3, pins, target, rings, animate = true, onCenterChange, className = '' }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null);
   const [fallbackAt, setFallbackAt] = useState<LatLng | null>(null); // set on failure: seeds the fallback fields
   const lastCenter = useRef<LatLng | null>(null); // panned value, to seed the fallback
   // Latest callback and start values without re-creating the map.
-  const latest = useRef({ onCenterChange, center, zoom });
+  const latest = useRef({ onCenterChange, center, zoom, pins, target, rings, animate });
   useEffect(() => {
-    latest.current = { onCenterChange, center, zoom };
+    latest.current = { onCenterChange, center, zoom, pins, target, rings, animate };
   });
 
   useEffect(() => {
@@ -42,7 +45,7 @@ export function MapView({ mode, center = { lat: 0, lng: 115 }, zoom = 3, onCente
     let cancelled = false;
     let cleanup = () => {};
     import('maplibre-gl')
-      .then(({ Map, setWorkerUrl }) => {
+      .then(({ Map, Marker, LngLatBounds, setWorkerUrl }) => {
         // The bundler moves maplibre's chunk, so its default worker path (next to the module) 404s.
         setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).href);
         if (cancelled || !container.current) return;
@@ -53,6 +56,7 @@ export function MapView({ mode, center = { lat: 0, lng: 115 }, zoom = 3, onCente
           center: [start.center.lng, start.center.lat],
           zoom: start.zoom,
           keyboard: true,
+          interactive: mode !== 'view',
           attributionControl: { compact: false }, // OpenFreeMap requires visible attribution
         });
         let loaded = false;
@@ -72,6 +76,21 @@ export function MapView({ mode, center = { lat: 0, lng: 115 }, zoom = 3, onCente
         map.on('load', () => {
           loaded = true;
           clearTimeout(timer);
+          if (mode === 'view' && start.target && start.rings?.length) {
+            const t = start.target;
+            const ringAt = (km: number) => ringPolygon(t, km);
+            const sorted = [...start.rings].sort((a, b) => a - b);
+            map.addSource('rings', {
+              type: 'geojson',
+              data: {
+                type: 'FeatureCollection',
+                features: sorted.map((km, i) => ({ type: 'Feature', properties: { inner: i === 0 }, geometry: { type: 'Polygon', coordinates: [ringAt(km)] } })),
+              },
+            });
+            map.addLayer({ id: 'rings-fill', type: 'fill', source: 'rings', filter: ['==', ['get', 'inner'], true], paint: { 'fill-color': '#ff4a1c', 'fill-opacity': 0.2 } });
+            map.addLayer({ id: 'rings-line', type: 'line', source: 'rings', filter: ['==', ['get', 'inner'], true], paint: { 'line-color': '#111', 'line-width': 3 } });
+            map.addLayer({ id: 'rings-outer', type: 'line', source: 'rings', filter: ['!=', ['get', 'inner'], true], paint: { 'line-color': '#111', 'line-width': 3, 'line-dasharray': [2, 2] } });
+          }
         });
         map.on('error', fail); // errors after load (a missed tile) are ignored
         map.on('move', () => {
@@ -79,6 +98,21 @@ export function MapView({ mode, center = { lat: 0, lng: 115 }, zoom = 3, onCente
           lastCenter.current = { lat: c.lat, lng: normalizeLng(c.lng) };
           latest.current.onCenterChange?.({ lat: c.lat, lng: c.lng });
         });
+        if (mode === 'view' && (start.target || start.pins?.length)) {
+          const bounds = new LngLatBounds();
+          const still = !start.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          start.pins?.forEach((p, i) => {
+            bounds.extend([p.lng, p.lat]);
+            new Marker({ element: pinElement(still, i) }).setLngLat([p.lng, p.lat]).addTo(map);
+          });
+          if (start.target) {
+            bounds.extend([start.target.lng, start.target.lat]);
+            new Marker({ element: targetElement(still) }).setLngLat([start.target.lng, start.target.lat]).addTo(map);
+            // No pins: frame the biggest ring instead of one point.
+            if (!start.pins?.length && start.rings?.length) ringPolygon(start.target, Math.max(...start.rings), 16).forEach((c) => bounds.extend(c));
+          }
+          map.fitBounds(bounds, { padding: 70, maxZoom: 9, duration: 0 });
+        }
         cleanup = remove;
       })
       .catch(() => !cancelled && setFallbackAt(lastCenter.current ?? latest.current.center));
@@ -86,18 +120,20 @@ export function MapView({ mode, center = { lat: 0, lng: 115 }, zoom = 3, onCente
       cancelled = true;
       cleanup();
     };
-  }, []);
+  }, [mode]);
 
-  if (fallbackAt) return <CoordinateFallback center={fallbackAt} onCenterChange={onCenterChange} />;
+  if (fallbackAt) {
+    return mode === 'view' ? <ViewSummary target={target} pins={pins} /> : <CoordinateFallback center={fallbackAt} onCenterChange={onCenterChange} />;
+  }
 
   return (
     <div className={`relative border-[3px] border-ink bg-paper-deep ${className}`}>
       <div
         ref={container}
-        className="h-full w-full"
-        tabIndex={0}
-        role="application"
-        aria-label="Map. Use the arrow keys to move the map under the cross."
+        className="absolute inset-0"
+        {...(mode === 'view'
+          ? { role: 'img', 'aria-label': target ? 'Map showing the correct location and where players placed their pins.' : 'Map of the world.' }
+          : { tabIndex: 0, role: 'application', 'aria-label': 'Map. Use the arrow keys to move the map under the cross.' })}
       />
       {mode === 'crosshair' && (
         <svg
@@ -152,6 +188,63 @@ function CoordinateFallback({ center, onCenterChange }: { center: LatLng; onCent
       <p className="font-semibold">The map could not load. Enter the coordinates instead.</p>
       {field('map-lat', 'Latitude', lat, -90, 90, setLat, (v) => update(v, lng))}
       {field('map-lng', 'Longitude', lng, -180, 180, setLng, (v) => update(lat, v))}
+    </div>
+  );
+}
+
+/** Pin: ink dot with a paper ring, dropping in with a stagger. The outer element is positioned by maplibre, so animate the child. */
+function pinElement(still: boolean, index: number): HTMLElement {
+  const outer = document.createElement('div');
+  const dot = document.createElement('div');
+  dot.style.cssText = 'width:16px;height:16px;border-radius:50%;background:#111;border:3px solid #f6f1e7;box-shadow:0 0 0 1px #111';
+  if (!still) {
+    const delay = Math.min(index * 40, 1500);
+    dot.style.opacity = '0';
+    dot.style.transform = 'translateY(-40px)';
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        dot.style.transition = `transform 450ms cubic-bezier(0.34,1.4,0.64,1) ${delay}ms, opacity 200ms ${delay}ms`;
+        dot.style.opacity = '1';
+        dot.style.transform = 'none';
+      }),
+    );
+  }
+  outer.appendChild(dot);
+  return outer;
+}
+
+/** Target: star plus an "Answer" label, so it reads without colour. */
+function targetElement(still: boolean): HTMLElement {
+  const outer = document.createElement('div');
+  outer.innerHTML =
+    '<div style="position:relative"><svg viewBox="-16 -16 32 32" width="40" height="40" aria-hidden="true"><path d="M0-14 4.2-4.6 14-4.3 6.3 2.2 8.8 12 0 6.6-8.8 12-6.3 2.2-14-4.3-4.2-4.6Z" fill="#ff4a1c" stroke="#111" stroke-width="2.5" stroke-linejoin="round"/></svg><span style="position:absolute;left:44px;top:6px;background:#111;color:#f6f1e7;font:700 16px sans-serif;padding:2px 8px;white-space:nowrap">Answer</span></div>';
+  if (!still) {
+    outer.style.opacity = '0';
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        outer.style.transition = 'opacity 400ms 600ms';
+        outer.style.opacity = '1';
+      }),
+    );
+  }
+  return outer;
+}
+
+function ViewSummary({ target, pins }: { target?: LatLng; pins?: LatLng[] }) {
+  const median = target && pins ? medianKm(pinDistancesKm(target, pins)) : null;
+  return (
+    <div className="flex flex-col gap-2 border-[3px] border-ink bg-paper p-6 text-2xl font-semibold">
+      <p>The map could not load.</p>
+      {target && (
+        <p>
+          Answer: {target.lat.toFixed(3)}, {target.lng.toFixed(3)}
+        </p>
+      )}
+      {pins && (
+        <p>
+          {pins.length} guesses{median !== null ? `, median distance ${Math.round(median)} km` : ''}
+        </p>
+      )}
     </div>
   );
 }

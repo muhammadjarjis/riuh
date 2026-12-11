@@ -150,9 +150,22 @@ function Phase({
       const { reveal } = snapshot;
       const points = reveal?.points[you.playerId] ?? 0;
       const answered = you.answered !== null;
-      const right = you.answered?.kind === 'choice' && reveal?.kind === 'choice' && you.answered.index === reveal.correctIndex;
+      const title =
+        reveal?.kind === 'choice'
+          ? you.answered?.kind === 'choice' && you.answered.index === reveal.correctIndex
+            ? 'Correct'
+            : answered
+              ? 'Not quite'
+              : 'Too slow'
+          : !answered
+            ? 'Too slow'
+            : points >= 900
+              ? 'Spot on'
+              : points > 0
+                ? 'Close'
+                : 'Missed';
       return (
-        <Centered title={right ? 'Correct' : answered ? 'Not quite' : 'Too slow'}>
+        <Centered title={title}>
           <p className={`font-display text-6xl font-extrabold tabular-nums ${points > 0 ? 'bg-accent px-3' : ''}`}>+{points}</p>
           <p className="text-xl">Score {you.score}</p>
         </Centered>
