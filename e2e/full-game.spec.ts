@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { demoQuiz } from '@riuh/shared';
 
-const QUESTIONS = 6;
+const QUESTIONS = demoQuiz.questions.length;
+const REVEAL_TIMEOUT_MS = 30_000; // question limit is 20 s; bots may delay the early finish
 
 async function join(page: Page, code: string, nick: string) {
   await page.goto(`/play/${code}`);
@@ -10,8 +12,8 @@ async function join(page: Page, code: string, nick: string) {
 }
 
 // Option buttons are the only aria-pressed buttons; they enable once the clock offset is ready.
-async function answer(page: Page) {
-  const option = page.locator('button[aria-pressed]').first();
+async function answer(page: Page, choice: number) {
+  const option = page.locator('button[aria-pressed]').nth(choice);
   await expect(option).toBeEnabled();
   await option.click();
   await expect(page.getByText('Answer locked in')).toBeVisible();
@@ -41,23 +43,39 @@ test('full game with reconnect', async ({ browser }) => {
   await host.getByRole('button', { name: 'Start game' }).click();
 
   let budiBefore = 0;
+  let budiAfter = 0;
   for (let q = 0; q < QUESTIONS; q++) {
+    const correct = demoQuiz.questions[q]!.correctIndex;
     if (q === 1) {
       // Budi drops mid-question, then resumes the same seat from the same storage.
       await budi.close();
       budi = await budiCtx.newPage();
       await budi.goto(`/play/${code}`);
+      await expect(budi.locator('button[aria-pressed]').first()).toBeVisible(); // resumed into the live question
       await expect(budi.getByLabel('Nickname')).toHaveCount(0);
     }
-    await Promise.all([answer(ana), answer(budi)]);
-    await expect(host.getByRole('button', { name: 'Show leaderboard' })).toBeVisible({ timeout: 30_000 });
-    if (q === 0) budiBefore = await score(budi);
+    // Budi is always right, so his score is > 0 and a fresh seat could not match it. Ana always picks A.
+    await Promise.all([answer(ana, 0), answer(budi, correct)]);
+    await expect(host.getByRole('button', { name: 'Show leaderboard' })).toBeVisible({ timeout: REVEAL_TIMEOUT_MS });
+    if (q === 0) {
+      budiBefore = await score(budi);
+      expect(budiBefore).toBeGreaterThan(0);
+    }
     if (q === 1) {
       const gained = Number((await budi.getByText(/^\+\d+$/).innerText()).slice(1));
-      expect(await score(budi)).toBe(budiBefore + gained);
+      expect(gained).toBeGreaterThan(0);
+      budiAfter = await score(budi);
+      expect(budiAfter).toBe(budiBefore + gained);
     }
     await host.getByRole('button', { name: 'Show leaderboard' }).click();
-    if (q === 1) await expect(host.getByText('Budi', { exact: true })).toBeVisible();
+    if (q === 1) {
+      const rows = host.getByRole('listitem').filter({ hasText: 'Budi' });
+      await expect(rows).toHaveCount(1); // no duplicate seat
+      await expect(rows).toContainText(String(budiAfter));
+    }
+    if (q === QUESTIONS - 1) {
+      for (const name of ['Ana', 'Budi']) await expect(host.getByRole('listitem').filter({ hasText: name })).toHaveCount(1);
+    }
     await host.getByRole('button', { name: q === QUESTIONS - 1 ? 'Final podium' : 'Next question' }).click();
   }
 
