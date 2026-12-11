@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { rankPlayers, scoreMultipleChoice } from '@riuh/shared';
 import type { Phase, Quiz, RoomSnapshot, ServerMessage } from '@riuh/shared';
 
@@ -160,7 +161,7 @@ export class Room {
   protected addPlayer(nickname: string, isBot: boolean): Player {
     const player: Player = {
       id: `p${this.nextPlayerNo++}`,
-      token: this.makeToken(),
+      token: randomUUID(), // never derived from deps.random: guessable tokens allow seat takeover
       nickname,
       score: 0,
       totalAnswerMs: 0,
@@ -170,10 +171,6 @@ export class Room {
     };
     this.players.set(player.id, player);
     return player;
-  }
-
-  private makeToken(): string {
-    return Array.from({ length: 4 }, () => Math.floor(this.deps.random() * 36 ** 6).toString(36)).join('');
   }
 
   private startQuestion(index: number): void {

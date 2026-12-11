@@ -1,6 +1,6 @@
 import type { Clock } from '../src/room';
 
-export type FakeClock = Clock & { tick(ms: number): void; time: number };
+export type FakeClock = Clock & { tick(ms: number): void; skip(ms: number): void; time: number };
 
 export const createFakeClock = (start = 1_000_000): FakeClock => {
   let time = start;
@@ -18,6 +18,10 @@ export const createFakeClock = (start = 1_000_000): FakeClock => {
     },
     clearTimeout(handle) {
       timers.delete(handle as number);
+    },
+    // Move time without firing timers (simulates a late-running timer).
+    skip(ms) {
+      time += ms;
     },
     // Advance in due-time order so timers fire with now() equal to their due time.
     tick(ms) {

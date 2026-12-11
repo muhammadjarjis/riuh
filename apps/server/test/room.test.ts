@@ -79,6 +79,35 @@ describe('Room', () => {
     expect(snap.reveal?.points[b.playerId]).toBe(0);
   });
 
+  it('time check rejects at endsAt+600 and accepts exactly endsAt+500 while still in question phase', () => {
+    const a = joinOk('Rina');
+    const b = joinOk('Budi');
+    room.start();
+    clock.skip(20600); // timer has not fired yet
+    expect(room.phase).toBe('question');
+    room.answer(a.playerId, 0, 1);
+    expect(room.snapshotFor(a.playerId).you?.answeredChoice).toBeNull();
+
+    room = new Room('ABC123', 'host-token', demoQuiz, { clock, random: Math.random, send: () => {} });
+    const c = joinOk('Cici');
+    joinOk('Dodi');
+    room.start();
+    clock.skip(20500);
+    expect(room.phase).toBe('question');
+    room.answer(c.playerId, 0, 1);
+    expect(room.snapshotFor(c.playerId).you?.answeredChoice).toBe(1);
+    clock.tick(1);
+    expect(room.snapshotFor('host').reveal?.points[c.playerId]).toBe(500);
+    expect(b.playerId).toBeDefined();
+  });
+
+  it('player tokens do not depend on deps.random', () => {
+    const r = new Room('X', 'h', demoQuiz, { clock, random: () => 0, send: () => {} });
+    const t = [r.join('a'), r.join('b')].map((x) => ('playerToken' in x ? x.playerToken : ''));
+    expect(t[0]).not.toBe(t[1]);
+    expect(t[0]).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
   it('reveals immediately when every player has answered', () => {
     const a = joinOk('Rina');
     const b = joinOk('Budi');
