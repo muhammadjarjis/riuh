@@ -63,8 +63,15 @@ function NicknameForm({ error, onSubmit }: { error: string | null; onSubmit: (ni
 
 export function PlayerScreen({ code }: { code: string }) {
   const [nickname, setNickname] = useState<string>();
-  const { snapshot, offset, offsetReady, send, error, status, needsNickname } = useRoom(code, { kind: 'player', nickname });
+  const { snapshot, offset, offsetReady, send, error, status, needsNickname, replaced } = useRoom(code, { kind: 'player', nickname });
 
+  if (replaced) {
+    return (
+      <Notice href="/" label="Back home">
+        This game is open in another tab
+      </Notice>
+    );
+  }
   if (error === 'room_not_found') {
     return (
       <Notice href="/play" label="Try another code">

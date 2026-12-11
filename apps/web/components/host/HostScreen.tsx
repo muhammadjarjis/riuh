@@ -35,8 +35,9 @@ export function HostScreen({ code }: { code: string }) {
 }
 
 function HostRoom({ code, hostToken }: { code: string; hostToken: string }) {
-  const { snapshot, offset, offsetReady, send, error, status } = useRoom(code, { kind: 'host', hostToken });
+  const { snapshot, offset, offsetReady, send, error, status, replaced } = useRoom(code, { kind: 'host', hostToken });
 
+  if (replaced) return <Notice>This game is open in another tab</Notice>;
   if (error === 'bad_token') return <Notice>This screen can only be opened by the host</Notice>;
   if (error === 'room_not_found') return <Notice>This room no longer exists</Notice>;
 

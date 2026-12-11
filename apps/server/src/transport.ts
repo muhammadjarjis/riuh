@@ -31,6 +31,7 @@ export const startServer = async (opts: { port: number }) => {
     let windowStart = 0;
     let inWindow = 0;
     let dropped = 0;
+    let loggedMalformed = false;
 
     const sendTo = (msg: ServerMessage) => {
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
@@ -40,8 +41,8 @@ export const startServer = async (opts: { port: number }) => {
 
     const bind = (code: string, recipient: string, room: Room) => {
       const conns = registry.connections(code)!;
-      const conn: Conn = { send: sendTo, close: () => ws.close() };
-      conns.get(recipient)?.close(); // refreshed page replaces the old socket
+      const conn: Conn = { send: sendTo, close: (code, reason) => ws.close(code, reason) };
+      conns.get(recipient)?.close(4001, 'replaced'); // refreshed page replaces the old socket
       conns.set(recipient, conn);
       binding = { room, code, recipient, conn };
     };
@@ -99,10 +100,19 @@ export const startServer = async (opts: { port: number }) => {
         return;
       }
       const msg = parseClientMessage(String(data));
-      if (msg) handle(msg);
+      if (!msg) {
+        if (!loggedMalformed) console.debug('dropped malformed message'); // once per connection, no flood
+        loggedMalformed = true;
+        return;
+      }
+      handle(msg);
     });
 
-    ws.on('error', () => {}); // e.g. oversize frame: ws closes the socket itself; unhandled 'error' would crash the process
+    let loggedError = false;
+    ws.on('error', (err) => {
+      if (!loggedError) console.debug('ws error', err.message);
+      loggedError = true;
+    }); // e.g. oversize frame: ws closes the socket itself; unhandled 'error' would crash the process
 
     ws.on('close', () => {
       if (!binding) return;

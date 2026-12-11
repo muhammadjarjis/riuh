@@ -6,7 +6,7 @@ import type { Quiz, ServerMessage } from '@riuh/shared';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 /** A live socket as the room sees it: recipient 'host' or a playerId. */
-export type Conn = { send(msg: ServerMessage): void; close(): void };
+export type Conn = { send(msg: ServerMessage): void; close(code?: number, reason?: string): void };
 
 export const createRegistry = (deps: { clock: Clock; random: () => number }) => {
   const rooms = new Map<string, Room>();
@@ -29,6 +29,7 @@ export const createRegistry = (deps: { clock: Clock; random: () => number }) => 
         send: (recipient, msg) => roomConns.get(recipient)?.send(msg),
       });
       room.onEmpty = () => {
+        conns.get(code)?.forEach((c) => c.close()); // clients reconnect and learn room_not_found
         rooms.delete(code);
         conns.delete(code);
       };

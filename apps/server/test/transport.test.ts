@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { startServer } from '../src/transport';
 
@@ -9,9 +9,11 @@ let server: Awaited<ReturnType<typeof startServer>>;
 let clients: WebSocket[] = [];
 
 beforeEach(async () => {
+  vi.spyOn(console, 'debug').mockImplementation(() => {}); // malformed-message / ws error logs
   server = await startServer({ port: 0 });
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   clients.forEach((c) => c.terminate());
   clients = [];
   await server.close();
@@ -175,3 +177,25 @@ const vi_wait = async (cond: () => boolean) => {
   for (let i = 0; i < 100 && !cond(); i++) await new Promise((r) => setTimeout(r, 10));
   expect(cond()).toBe(true);
 };
+
+describe('replacement', () => {
+  it('a second resume closes the first socket with 4001', async () => {
+    const { code } = await makeRoom();
+    const { c, joined } = await join(code, 'ann');
+    const c2 = await connect();
+    send(c2, { type: 'player:resume', code, playerToken: joined.playerToken });
+    await c2.next((m) => m.type === 'joined');
+    expect(await c.closed).toBe(4001);
+  });
+
+  it('a second host:hello closes the first host socket with 4001', async () => {
+    const { code, hostToken } = await makeRoom();
+    const h1 = await connect();
+    send(h1, { type: 'host:hello', code, hostToken });
+    await h1.next(isPhase('lobby'));
+    const h2 = await connect();
+    send(h2, { type: 'host:hello', code, hostToken });
+    await h2.next(isPhase('lobby'));
+    expect(await h1.closed).toBe(4001);
+  });
+});

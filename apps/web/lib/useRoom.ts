@@ -26,6 +26,8 @@ export function useRoom(code: string, role: RoomRole) {
   const [offset, setOffset] = useState(0);
   const [offsetReady, setOffsetReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Another tab took over this seat (close code 4001); terminal, no reconnect.
+  const [replaced, setReplaced] = useState(false);
   const [status, setStatus] = useState<RoomStatus>('connecting');
   // Player only: no usable token, so the UI must ask for a nickname.
   const [needsNickname, setNeedsNickname] = useState(false);
@@ -121,10 +123,16 @@ export function useRoom(code: string, role: RoomRole) {
         }
       };
 
-      ws.onclose = () => {
+      ws.onclose = (ev) => {
         pingTimers.forEach(clearTimeout);
         pingTimers = [];
         if (closed) return;
+        if (ev.code === 4001) {
+          closed = true;
+          setReplaced(true);
+          setStatus('closed');
+          return;
+        }
         setStatus('reconnecting');
         retry = setTimeout(connect, Math.min(MAX_BACKOFF_MS, 500 * 2 ** attempt++));
       };
@@ -139,5 +147,5 @@ export function useRoom(code: string, role: RoomRole) {
     };
   }, [code, kind, hostToken, send, tryJoin]);
 
-  return { snapshot, offset, offsetReady, send, error, status, needsNickname };
+  return { snapshot, offset, offsetReady, send, error, status, needsNickname, replaced };
 }
