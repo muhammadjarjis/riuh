@@ -20,6 +20,7 @@ afterEach(async () => {
 const connect = async (): Promise<Client> => {
   const ws = new WebSocket(server.url.replace('http', 'ws') + '/ws');
   clients.push(ws);
+  ws.on('error', () => {});
   const inbox: Msg[] = [];
   const waiters: Array<{ pred: (m: Msg) => boolean; resolve: (m: Msg) => void }> = [];
   ws.on('message', (d) => {

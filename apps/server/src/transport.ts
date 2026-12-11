@@ -102,6 +102,8 @@ export const startServer = async (opts: { port: number }) => {
       if (msg) handle(msg);
     });
 
+    ws.on('error', () => {}); // e.g. oversize frame: ws closes the socket itself; unhandled 'error' would crash the process
+
     ws.on('close', () => {
       if (!binding) return;
       const { room, code, recipient, conn } = binding;
