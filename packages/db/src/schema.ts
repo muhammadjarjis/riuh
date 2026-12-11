@@ -101,3 +101,9 @@ export const answers = pgTable('answers', {
   receivedAt: timestamp('received_at', { withTimezone: true }).notNull(),
   points: integer('points').notNull(),
 });
+
+export const aiGenerations = pgTable('ai_generations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('ai_generations_created_at_idx').on(t.createdAt), index('ai_generations_user_created_idx').on(t.userId, t.createdAt)]);
