@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { rankPlayers, scoreMultipleChoice } from '@riuh/shared';
+import { rankPlayers } from '@riuh/shared';
 import { BOT_NAMES, scheduleBotAnswers } from './bots';
-import type { Phase, Quiz, RoomSnapshot, ServerMessage } from '@riuh/shared';
+import { buildReveal, canonicalAnswer, makeShuffle, publicQuestion, scoreAnswer, validateAnswer } from './question-types';
+import type { AnswerValue, Phase, Quiz, RoomSnapshot, ServerMessage } from '@riuh/shared';
 
 export type Clock = {
   now(): number;
@@ -20,7 +21,7 @@ export type GameResult = {
   endedAt: number;
   questionsPlayed: number;
   players: Array<{ id: string; nickname: string; score: number; totalAnswerMs: number }>;
-  answers: Array<{ questionIndex: number; playerId: string; choice: number; receivedAt: number; points: number }>;
+  answers: Array<{ questionIndex: number; playerId: string; value: AnswerValue; receivedAt: number; points: number }>;
 };
 
 export const MAX_PLAYERS = 50;
@@ -35,7 +36,7 @@ type Player = {
   totalAnswerMs: number;
   connected: boolean;
   isBot: boolean;
-  answer: { choice: number; elapsedMs: number } | null; // current question only
+  answer: { value: AnswerValue; elapsedMs: number } | null; // current question only
 };
 
 export class Room {
@@ -43,6 +44,7 @@ export class Room {
   private players = new Map<string, Player>();
   private questionIndex = -1;
   private questionStart = 0;
+  private shuffle: number[] | null = null; // order questions: fixed per question so every snapshot shows the same list
   private endsAt: number | null = null;
   private reveal: RoomSnapshot['reveal'] = null;
   private timer: unknown = null;
@@ -132,14 +134,16 @@ export class Room {
     this.setPhase('podium');
   }
 
-  answer(playerId: string, questionIndex: number, choice: number): void {
+  answer(playerId: string, questionIndex: number, value: AnswerValue): void {
     const player = this.players.get(playerId);
     const question = this.quiz.questions[this.questionIndex];
     if (!player || !question || this.phase !== 'question' || questionIndex !== this.questionIndex) return;
-    if (player.answer || !Number.isInteger(choice) || choice < 0 || choice >= question.options.length) return;
+    if (player.answer) return;
+    const valid = validateAnswer(question, this.shuffle, value);
+    if (!valid) return;
     const now = this.deps.clock.now();
     if (now > this.endsAt! + ANSWER_GRACE_MS) return;
-    player.answer = { choice, elapsedMs: now - this.questionStart };
+    player.answer = { value: valid, elapsedMs: now - this.questionStart };
     this.broadcast();
     this.maybeFinishQuestion();
   }
@@ -164,7 +168,7 @@ export class Room {
       questionIndex: this.questionIndex,
       totalQuestions: this.quiz.questions.length,
       question: showQuestion
-        ? { type: question.type, prompt: question.prompt, options: question.options, timeLimitMs: question.timeLimitMs }
+        ? publicQuestion(question, this.shuffle)
         : null,
       endsAt: this.phase === 'question' ? this.endsAt : null,
       players: all.map((p) => ({
@@ -180,7 +184,7 @@ export class Room {
         id: p.id,
         rank: p.rank,
       })),
-      you: me ? { playerId: me.id, score: me.score, answeredChoice: me.answer?.choice ?? null } : null,
+      you: me ? { playerId: me.id, score: me.score, answered: me.answer?.value ?? null } : null,
     };
   }
 
@@ -205,6 +209,7 @@ export class Room {
     this.questionStart = this.deps.clock.now();
     this.startedAt ??= this.questionStart;
     this.endsAt = this.questionStart + question.timeLimitMs;
+    this.shuffle = makeShuffle(question, this.deps.random);
     this.reveal = null;
     for (const p of this.players.values()) p.answer = null;
     this.phase = 'question';
@@ -223,27 +228,26 @@ export class Room {
   private finishQuestion(): void {
     if (this.phase !== 'question') return;
     const question = this.quiz.questions[this.questionIndex];
-    const counts = question.options.map(() => 0);
     const points: Record<string, number> = {};
     for (const p of this.players.values()) {
       points[p.id] = 0;
       if (!p.answer) continue;
-      counts[p.answer.choice]++;
-      points[p.id] = scoreMultipleChoice(p.answer.choice === question.correctIndex, p.answer.elapsedMs, question.timeLimitMs);
+      points[p.id] = scoreAnswer(question, this.shuffle, p.answer.value, p.answer.elapsedMs);
       p.score += points[p.id];
       p.totalAnswerMs += p.answer.elapsedMs;
       if (!p.isBot) {
         this.recorded.push({
           questionIndex: this.questionIndex,
           playerId: p.id,
-          choice: p.answer.choice,
+          value: canonicalAnswer(this.shuffle, p.answer.value),
           receivedAt: this.questionStart + p.answer.elapsedMs,
           points: points[p.id],
         });
       }
     }
     this.revealed++;
-    this.reveal = { correctIndex: question.correctIndex, counts, points };
+    const answered = [...this.players.values()].flatMap((p) => (p.answer ? [p.answer.value] : []));
+    this.reveal = { ...buildReveal(question, this.shuffle, answered), points };
     this.setPhase('reveal');
   }
 
@@ -276,8 +280,8 @@ export class Room {
         return h;
       },
     };
-    scheduleBotAnswers(bots, this.quiz.questions[index], { clock, random: this.deps.random }, (id, choice) =>
-      this.answer(id, index, choice),
+    scheduleBotAnswers(bots, this.quiz.questions[index], this.shuffle, { clock, random: this.deps.random }, (id, value) =>
+      this.answer(id, index, value),
     );
   }
 

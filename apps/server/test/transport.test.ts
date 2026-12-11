@@ -168,7 +168,7 @@ describe('transport', () => {
     const c = await connect();
     send(c, { type: 'host:start' });
     expect((await c.next((m) => m.type === 'error')).code).toBe('not_host');
-    send(c, { type: 'player:answer', questionIndex: 0, choice: 0 });
+    send(c, { type: 'player:answer', questionIndex: 0, answer: { kind: 'choice', index: 0 } });
     await vi_wait(() => c.inbox.filter((m) => m.type === 'error').length === 2);
   });
 });

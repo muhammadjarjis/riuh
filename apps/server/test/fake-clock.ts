@@ -1,4 +1,5 @@
 import type { Clock } from '../src/room';
+import type { AnswerValue, MultipleChoiceQuestion, Question } from '@riuh/shared';
 
 export type FakeClock = Clock & { tick(ms: number): void; skip(ms: number): void; time: number };
 
@@ -37,3 +38,7 @@ export const createFakeClock = (start = 1_000_000): FakeClock => {
     },
   };
 };
+
+export const choice = (index: number): AnswerValue => ({ kind: 'choice', index });
+export const correctOf = (q: Question): number => (q as MultipleChoiceQuestion).correctIndex;
+export const asChoice = (r: unknown) => r as { kind: 'choice'; correctIndex: number; counts: number[] };

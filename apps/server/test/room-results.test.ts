@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { demoQuiz } from '@riuh/shared';
 import { Room, type GameResult } from '../src/room';
-import { createFakeClock, type FakeClock } from './fake-clock';
+import { asChoice, choice, correctOf, createFakeClock, type FakeClock } from './fake-clock';
 
 let clock: FakeClock;
 let room: Room;
@@ -12,7 +12,7 @@ const join = (nick: string) => {
   if ('error' in r) throw new Error(r.error);
   return r.playerId;
 };
-const correct = (i: number) => demoQuiz.questions[i].correctIndex;
+const correct = (i: number) => correctOf(demoQuiz.questions[i]);
 
 beforeEach(() => {
   clock = createFakeClock();
@@ -30,7 +30,7 @@ describe('Room results', () => {
     room.start();
     for (let i = 0; i < demoQuiz.questions.length; i++) {
       if (i === 0) clock.tick(2000);
-      room.answer(a, i, correct(i));
+      room.answer(a, i, choice(correct(i)));
       clock.tick(demoQuiz.questions[i].timeLimitMs + 600); // question times out, reveal
       room.next(); // leaderboard
       room.next(); // next question or podium
@@ -44,7 +44,7 @@ describe('Room results', () => {
     expect(r.players.find((p) => p.id === idle)).toMatchObject({ nickname: 'Budi', score: 0 });
     expect(r.answers.every((x) => x.playerId === a)).toBe(true);
     expect(r.answers).toHaveLength(demoQuiz.questions.length);
-    expect(r.answers[0]).toMatchObject({ questionIndex: 0, choice: correct(0), receivedAt: t0 + 2000 });
+    expect(r.answers[0]).toMatchObject({ questionIndex: 0, value: choice(correct(0)), receivedAt: t0 + 2000 });
     room.next(); // podium -> ended
     expect(onFinished).toHaveBeenCalledTimes(1);
   });
