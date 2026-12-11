@@ -20,7 +20,7 @@ export const generateRequestSchema = z.object({
 export type GenerateRequest = z.infer<typeof generateRequestSchema>;
 
 // Lenient on purpose: structured-output providers reject unions/refinements; cleanGeneratedQuiz does the real validation.
-const opt = <T extends z.ZodType>(s: T) => s.nullish();
+const opt = <T extends z.ZodType>(s: T) => s.nullable(); // required-but-nullable: strict providers need every property in `required`
 export const modelQuizSchema = z.object({
   title: z.string().describe('Short quiz title'),
   questions: z.array(
@@ -55,6 +55,7 @@ export const cleanGeneratedQuiz = (
       ? questionSchema.safeParse({
           ...Object.fromEntries(Object.entries(q).filter(([, v]) => v != null)),
           prompt: q.prompt.trim(),
+          ...(q.options && { options: q.options.map((o) => o.trim()) }),
           timeLimitMs: 20000,
           ...(q.type === 'map' && {
             fullRadiusKm: q.fullRadiusKm ?? 50,
@@ -66,5 +67,5 @@ export const cleanGeneratedQuiz = (
     else dropped++;
   }
   if (valid.length === 0) return { quiz: null, dropped };
-  return { quiz: { title: raw.title.trim(), questions: valid.slice(0, count) }, dropped };
+  return { quiz: { title: raw.title.trim().slice(0, 80).trim(), questions: valid.slice(0, count) }, dropped };
 };
