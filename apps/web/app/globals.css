@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+:root {
+  --paper: #f6f1e7;
+  --paper-deep: #ebe4d3;
+  --ink: #111111;
+  --ink-soft: #55504a;
+  --accent: #ff4a1c;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-deep: var(--paper-deep);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-accent: var(--accent);
+  --font-sans: var(--font-instrument);
+  --font-display: var(--font-bricolage);
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-instrument), system-ui, sans-serif;
+}
+
+:focus-visible {
+  outline: 4px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* Answer patterns: distinguishable without colour. */
+.pat-0 { background: repeating-linear-gradient(45deg, var(--ink) 0 3px, transparent 3px 10px); }
+.pat-1 { background: radial-gradient(var(--ink) 2.5px, transparent 3px) 0 0 / 11px 11px; }
+.pat-2 {
+  background:
+    repeating-linear-gradient(0deg, var(--ink) 0 2px, transparent 2px 10px),
+    repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px 10px);
+}
+.pat-3 { background: repeating-linear-gradient(0deg, var(--ink) 0 3px, transparent 3px 9px); }
+
+.btn {
+  border: 3px solid var(--ink);
+  background: var(--paper);
+  font-weight: 700;
+  padding: 0.75rem 1.5rem;
+  box-shadow: 4px 4px 0 var(--ink);
+  transition: transform 120ms ease, box-shadow 120ms ease;
+  cursor: pointer;
+}
+.btn:hover:not(:disabled) { transform: translate(-1px, -1px); box-shadow: 6px 6px 0 var(--ink); }
+.btn:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-accent { background: var(--accent); color: var(--ink); }
+
+@keyframes grow { from { transform: scaleX(0); } }
+.bar-grow {
+  transform-origin: left;
+  animation: grow 900ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+
+@keyframes rise { from { transform: translateY(40px); opacity: 0; } }
+.rise { animation: rise 700ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+@keyframes blink { 50% { opacity: 0.25; } }
+.warm-dots {
+  width: 3.5rem;
+  height: 3.5rem;
+  background: var(--accent);
+  border: 3px solid var(--ink);
+  animation: blink 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar-grow, .rise, .warm-dots { animation: none; }
+  .btn { transition: none; }
+}

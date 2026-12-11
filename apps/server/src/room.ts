@@ -1,0 +1,283 @@
+import { randomUUID } from 'node:crypto';
+import { rankPlayers, scoreMultipleChoice } from '@riuh/shared';
+import { BOT_NAMES, scheduleBotAnswers } from './bots';
+import type { Phase, Quiz, RoomSnapshot, ServerMessage } from '@riuh/shared';
+
+export type Clock = {
+  now(): number;
+  setTimeout(fn: () => void, ms: number): unknown;
+  clearTimeout(handle: unknown): void;
+};
+
+export type RoomDeps = {
+  clock: Clock;
+  random: () => number;
+  send: (recipient: string /* 'host' | playerId */, msg: ServerMessage) => void;
+};
+
+export const MAX_PLAYERS = 50;
+export const ANSWER_GRACE_MS = 500;
+export const HOST_ABSENT_MS = 10 * 60_000;
+
+type Player = {
+  id: string;
+  token: string;
+  nickname: string;
+  score: number;
+  totalAnswerMs: number;
+  connected: boolean;
+  isBot: boolean;
+  answer: { choice: number; elapsedMs: number } | null; // current question only
+};
+
+export class Room {
+  phase: Phase = 'lobby';
+  private players = new Map<string, Player>();
+  private questionIndex = -1;
+  private questionStart = 0;
+  private endsAt: number | null = null;
+  private reveal: RoomSnapshot['reveal'] = null;
+  private timer: unknown = null;
+  private hostConnected = false;
+  private nextPlayerNo = 1;
+  private hostTimer: unknown = null; // separate from the question timer: phase changes must not clear it
+  private botTimers: unknown[] = [];
+  onEmpty: () => void = () => {};
+
+  constructor(
+    readonly code: string,
+    private readonly hostToken: string,
+    private readonly quiz: Quiz,
+    private readonly deps: RoomDeps,
+  ) {
+    this.startHostTimer();
+  }
+
+  hostConnect(token: string): boolean {
+    if (token !== this.hostToken) return false;
+    this.hostConnected = true;
+    this.clearHostTimer();
+    this.broadcast();
+    return true;
+  }
+
+  hostDisconnect(): void {
+    this.hostConnected = false;
+    this.startHostTimer();
+    this.broadcast();
+  }
+
+  join(nickname: string): { playerId: string; playerToken: string } | { error: 'room_full' | 'nickname_taken' | 'game_over' } {
+    if (this.phase === 'ended') return { error: 'game_over' };
+    if (this.players.size >= MAX_PLAYERS) return { error: 'room_full' };
+    const nick = nickname.trim();
+    const key = nick.toLowerCase();
+    if ([...this.players.values()].some((p) => p.nickname.toLowerCase() === key)) return { error: 'nickname_taken' };
+    const player = this.addPlayer(nick, false);
+    this.broadcast();
+    return { playerId: player.id, playerToken: player.token };
+  }
+
+  resume(token: string): { playerId: string } | { error: 'bad_token' } {
+    const player = [...this.players.values()].find((p) => !p.isBot && p.token === token);
+    if (!player) return { error: 'bad_token' };
+    player.connected = true;
+    this.broadcast();
+    return { playerId: player.id };
+  }
+
+  playerDisconnect(playerId: string): void {
+    const player = this.players.get(playerId);
+    if (!player || player.isBot) return;
+    player.connected = false;
+    this.broadcast();
+    this.maybeFinishQuestion(); // a leaver may have been the last one we were waiting on
+  }
+
+  start(): void {
+    if (this.phase !== 'lobby') return;
+    this.startQuestion(0);
+  }
+
+  next(): void {
+    switch (this.phase) {
+      case 'reveal':
+        this.setPhase('leaderboard');
+        break;
+      case 'leaderboard':
+        if (this.questionIndex + 1 < this.quiz.questions.length) this.startQuestion(this.questionIndex + 1);
+        else this.setPhase('podium');
+        break;
+      case 'podium':
+        this.setPhase('ended');
+        break;
+    }
+  }
+
+  end(): void {
+    if (this.phase === 'ended') return;
+    this.setPhase('podium');
+  }
+
+  answer(playerId: string, questionIndex: number, choice: number): void {
+    const player = this.players.get(playerId);
+    const question = this.quiz.questions[this.questionIndex];
+    if (!player || !question || this.phase !== 'question' || questionIndex !== this.questionIndex) return;
+    if (player.answer || !Number.isInteger(choice) || choice < 0 || choice >= question.options.length) return;
+    const now = this.deps.clock.now();
+    if (now > this.endsAt! + ANSWER_GRACE_MS) return;
+    player.answer = { choice, elapsedMs: now - this.questionStart };
+    this.broadcast();
+    this.maybeFinishQuestion();
+  }
+
+  addBots(count: number): void {
+    if (this.phase === 'ended') return;
+    const added: Player[] = [];
+    for (let i = 0; i < count && this.players.size < MAX_PLAYERS; i++) added.push(this.addPlayer(this.nextBotName(), true));
+    if (this.phase === 'question') this.scheduleBots(added);
+    this.broadcast();
+  }
+
+  snapshotFor(recipient: string): RoomSnapshot {
+    const all = [...this.players.values()];
+    const question = this.quiz.questions[this.questionIndex];
+    const showQuestion = question && (this.phase === 'question' || this.phase === 'reveal');
+    const me = recipient === 'host' ? undefined : this.players.get(recipient);
+    return {
+      code: this.code,
+      phase: this.phase,
+      hostConnected: this.hostConnected,
+      questionIndex: this.questionIndex,
+      totalQuestions: this.quiz.questions.length,
+      question: showQuestion
+        ? { type: question.type, prompt: question.prompt, options: question.options, timeLimitMs: question.timeLimitMs }
+        : null,
+      endsAt: this.phase === 'question' ? this.endsAt : null,
+      players: all.map((p) => ({
+        id: p.id,
+        nickname: p.nickname,
+        score: p.score,
+        connected: p.connected,
+        isBot: p.isBot,
+        answered: p.answer !== null,
+      })),
+      reveal: this.reveal,
+      ranking: rankPlayers(all.map((p) => ({ id: p.id, score: p.score, totalAnswerMs: p.totalAnswerMs }))).map((p) => ({
+        id: p.id,
+        rank: p.rank,
+      })),
+      you: me ? { playerId: me.id, score: me.score, answeredChoice: me.answer?.choice ?? null } : null,
+    };
+  }
+
+  protected addPlayer(nickname: string, isBot: boolean): Player {
+    const player: Player = {
+      id: `p${this.nextPlayerNo++}`,
+      token: randomUUID(), // never derived from deps.random: guessable tokens allow seat takeover
+      nickname,
+      score: 0,
+      totalAnswerMs: 0,
+      connected: true,
+      isBot,
+      answer: null,
+    };
+    this.players.set(player.id, player);
+    return player;
+  }
+
+  private startQuestion(index: number): void {
+    const question = this.quiz.questions[index];
+    this.questionIndex = index;
+    this.questionStart = this.deps.clock.now();
+    this.endsAt = this.questionStart + question.timeLimitMs;
+    this.reveal = null;
+    for (const p of this.players.values()) p.answer = null;
+    this.phase = 'question';
+    this.clearTimer();
+    this.timer = this.deps.clock.setTimeout(() => this.finishQuestion(), question.timeLimitMs + ANSWER_GRACE_MS);
+    this.scheduleBots([...this.players.values()].filter((p) => p.isBot));
+    this.broadcast();
+  }
+
+  private maybeFinishQuestion(): void {
+    if (this.phase !== 'question') return;
+    const connected = [...this.players.values()].filter((p) => p.connected);
+    if (connected.length > 0 && connected.every((p) => p.answer)) this.finishQuestion();
+  }
+
+  private finishQuestion(): void {
+    if (this.phase !== 'question') return;
+    const question = this.quiz.questions[this.questionIndex];
+    const counts = question.options.map(() => 0);
+    const points: Record<string, number> = {};
+    for (const p of this.players.values()) {
+      points[p.id] = 0;
+      if (!p.answer) continue;
+      counts[p.answer.choice]++;
+      points[p.id] = scoreMultipleChoice(p.answer.choice === question.correctIndex, p.answer.elapsedMs, question.timeLimitMs);
+      p.score += points[p.id];
+      p.totalAnswerMs += p.answer.elapsedMs;
+    }
+    this.reveal = { correctIndex: question.correctIndex, counts, points };
+    this.setPhase('reveal');
+  }
+
+  private setPhase(phase: Phase): void {
+    this.clearTimer();
+    this.phase = phase;
+    this.broadcast();
+  }
+
+  private scheduleBots(bots: Player[]): void {
+    const index = this.questionIndex;
+    const clock: Clock = {
+      ...this.deps.clock,
+      now: () => this.deps.clock.now(),
+      setTimeout: (fn, ms) => {
+        const h = this.deps.clock.setTimeout(fn, ms);
+        this.botTimers.push(h);
+        return h;
+      },
+    };
+    scheduleBotAnswers(bots, this.quiz.questions[index], { clock, random: this.deps.random }, (id, choice) =>
+      this.answer(id, index, choice),
+    );
+  }
+
+  private nextBotName(): string {
+    const taken = new Set([...this.players.values()].map((p) => p.nickname.toLowerCase()));
+    for (let i = 0; ; i++) {
+      const round = Math.floor(i / BOT_NAMES.length) + 1;
+      const name = BOT_NAMES[i % BOT_NAMES.length] + (round > 1 ? ` ${round}` : '');
+      if (!taken.has(name.toLowerCase())) return name;
+    }
+  }
+
+  private startHostTimer(): void {
+    this.clearHostTimer();
+    this.hostTimer = this.deps.clock.setTimeout(() => {
+      this.hostTimer = null;
+      this.onEmpty();
+    }, HOST_ABSENT_MS);
+  }
+
+  private clearHostTimer(): void {
+    if (this.hostTimer !== null) this.deps.clock.clearTimeout(this.hostTimer);
+    this.hostTimer = null;
+  }
+
+  private clearTimer(): void {
+    for (const h of this.botTimers) this.deps.clock.clearTimeout(h);
+    this.botTimers = [];
+    if (this.timer !== null) this.deps.clock.clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  private broadcast(): void {
+    this.deps.send('host', { type: 'state', snapshot: this.snapshotFor('host') });
+    for (const p of this.players.values()) {
+      if (p.connected && !p.isBot) this.deps.send(p.id, { type: 'state', snapshot: this.snapshotFor(p.id) });
+    }
+  }
+}
