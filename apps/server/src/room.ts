@@ -52,6 +52,7 @@ export class Room {
   private botTimers: unknown[] = [];
   private startedAt: number | null = null;
   private finished = false;
+  private revealed = 0; // questions that reached reveal; an aborted one is never scored
   private recorded: GameResult['answers'] = [];
   onEmpty: () => void = () => {};
   onFinished: (result: GameResult) => void = () => {};
@@ -241,6 +242,7 @@ export class Room {
         });
       }
     }
+    this.revealed++;
     this.reveal = { correctIndex: question.correctIndex, counts, points };
     this.setPhase('reveal');
   }
@@ -249,12 +251,12 @@ export class Room {
     this.clearTimer();
     this.phase = phase;
     this.broadcast();
-    if (phase === 'podium' && !this.finished && this.startedAt !== null) {
+    if (phase === 'podium' && !this.finished && this.revealed > 0) {
       this.finished = true;
       this.onFinished({
-        startedAt: this.startedAt,
+        startedAt: this.startedAt!,
         endedAt: this.deps.clock.now(),
-        questionsPlayed: this.questionIndex + 1,
+        questionsPlayed: this.revealed,
         players: [...this.players.values()]
           .filter((p) => !p.isBot)
           .map(({ id, nickname, score, totalAnswerMs }) => ({ id, nickname, score, totalAnswerMs })),

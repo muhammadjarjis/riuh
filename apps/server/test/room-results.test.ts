@@ -49,7 +49,7 @@ describe('Room results', () => {
     expect(onFinished).toHaveBeenCalledTimes(1);
   });
 
-  it('host end during question 2 reports 2 questions played', () => {
+  it('host end during question 2 reports 1 question played', () => {
     join('Rina');
     room.start();
     clock.tick(demoQuiz.questions[0].timeLimitMs + 600);
@@ -57,7 +57,14 @@ describe('Room results', () => {
     room.next();
     expect(room.snapshotFor('host').questionIndex).toBe(1);
     room.end();
-    expect(onFinished.mock.calls[0][0].questionsPlayed).toBe(2);
+    expect(onFinished.mock.calls[0][0].questionsPlayed).toBe(1);
+  });
+
+  it('host end during question 1 saves nothing', () => {
+    join('Rina');
+    room.start();
+    room.end();
+    expect(onFinished).not.toHaveBeenCalled();
   });
 
   it('end() in lobby saves nothing', () => {
