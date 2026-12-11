@@ -60,7 +60,8 @@ export function QuizEditor({ id, initial }: { id: string | null; initial: Quiz }
         {err('title')}
       </label>
 
-      {quiz.questions.map((q, qi) => (
+      {/* The editor only knows multiple choice until Task 6. */}
+      {quiz.questions.map((q, qi) => q.type !== 'multiple_choice' ? null : (
         <fieldset key={qi} className="flex flex-col gap-4 border-[3px] border-ink bg-paper-deep p-4">
           <legend className="bg-paper px-2 font-display text-xl font-extrabold">Question {qi + 1}</legend>
           <label className="flex flex-col gap-1 font-bold">

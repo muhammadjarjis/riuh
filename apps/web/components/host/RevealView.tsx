@@ -6,6 +6,7 @@ type Props = { snapshot: RoomSnapshot; send: (m: ClientMessage) => void };
 export function RevealView({ snapshot, send }: Props) {
   const { question, reveal } = snapshot;
   if (!question || !reveal) return null;
+  if (question.type !== 'multiple_choice' || reveal.kind !== 'choice') return <p className="text-2xl font-semibold">This question type is coming soon</p>;
   const max = Math.max(1, ...reveal.counts);
 
   return (

@@ -146,8 +146,8 @@ function Phase({
     case 'reveal': {
       const { reveal } = snapshot;
       const points = reveal?.points[you.playerId] ?? 0;
-      const answered = you.answeredChoice !== null;
-      const right = answered && you.answeredChoice === reveal?.correctIndex;
+      const answered = you.answered !== null;
+      const right = you.answered?.kind === 'choice' && reveal?.kind === 'choice' && you.answered.index === reveal.correctIndex;
       return (
         <Centered title={right ? 'Correct' : answered ? 'Not quite' : 'Too slow'}>
           <p className={`font-display text-6xl font-extrabold tabular-nums ${points > 0 ? 'bg-accent px-3' : ''}`}>+{points}</p>
@@ -206,7 +206,7 @@ function Question({
 }) {
   const { question, endsAt, questionIndex } = snapshot;
   const left = useCountdown(endsAt, offset);
-  // Optimistic highlight only; `you.answeredChoice` is authoritative.
+  // Optimistic highlight only; `you.answered` is authoritative.
   const [picked, setPicked] = useState<number | null>(null);
   // A tap sent before a drop may be lost: forget it unless the server confirms it.
   const [prevStatus, setPrevStatus] = useState(status);
@@ -215,8 +215,9 @@ function Question({
     if (status !== 'open') setPicked(null);
   }
   if (!question) return null;
-  const confirmed = you.answeredChoice !== null;
-  const chosen = you.answeredChoice ?? picked;
+  const confirmed = you.answered !== null;
+  const chosen = you.answered?.kind === 'choice' ? you.answered.index : picked;
+  if (question.type !== 'multiple_choice') return <p className="text-xl font-semibold">This question type is coming soon</p>;
   const locked = !canAnswer(status, offsetReady, left, chosen);
 
   return (
@@ -238,7 +239,7 @@ function Question({
               disabled={locked}
               aria-pressed={chosen === i}
               onClick={() => {
-                if (send({ type: 'player:answer', questionIndex, choice: i })) setPicked(i);
+                if (send({ type: 'player:answer', questionIndex, answer: { kind: 'choice', index: i } })) setPicked(i);
               }}
             >
               <OptionBadge index={i} />

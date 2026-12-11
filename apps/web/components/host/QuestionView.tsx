@@ -8,6 +8,7 @@ export function QuestionView({ snapshot, offset, offsetReady }: { snapshot: Room
   const { question, players, endsAt } = snapshot;
   const left = useCountdown(endsAt, offset);
   if (!question) return null;
+  if (question.type !== 'multiple_choice') return <p className="text-2xl font-semibold">This question type is coming soon</p>;
   const answered = players.filter((p) => p.answered).length;
   const pct = Math.min(100, (left / question.timeLimitMs) * 100);
 

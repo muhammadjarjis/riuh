@@ -34,6 +34,7 @@ export default async function GameResults({ params }: { params: Promise<{ id: st
         <h2 className="font-display text-2xl font-extrabold">Questions</h2>
         {game.perQuestion.map((pq, i) => {
           const q = game.quiz.questions[i];
+          if (q.type !== 'multiple_choice') return <p key={i}>{q.prompt}: results for this question type are coming soon.</p>;
           return (
             <QuestionResult key={i} number={i + 1} prompt={q.prompt} options={q.options} counts={pq.counts} correctIndex={pq.correctIndex} />
           );

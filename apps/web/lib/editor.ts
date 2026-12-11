@@ -15,7 +15,7 @@ export const newQuiz = (): Quiz => ({ title: '', questions: [newQuestion()] });
 
 const patch = (s: Quiz, qi: number, f: (q: MultipleChoiceQuestion) => MultipleChoiceQuestion): Quiz => ({
   ...s,
-  questions: s.questions.map((q, i) => (i === qi ? f(q) : q)),
+  questions: s.questions.map((q, i) => (i === qi && q.type === 'multiple_choice' ? f(q) : q)),
 });
 
 export const addQuestion = (s: Quiz): Quiz => ({ ...s, questions: [...s.questions, newQuestion()] });
@@ -35,11 +35,16 @@ export const moveQuestion = (s: Quiz, qi: number, dir: -1 | 1): Quiz => {
 export const setOption = (s: Quiz, qi: number, oi: number, text: string): Quiz =>
   patch(s, qi, (q) => ({ ...q, options: q.options.map((o, i) => (i === oi ? text : o)) }));
 
+const optionCount = (s: Quiz, qi: number): number => {
+  const q = s.questions[qi];
+  return q.type === 'multiple_choice' ? q.options.length : 0;
+};
+
 export const addOption = (s: Quiz, qi: number): Quiz =>
-  s.questions[qi].options.length >= MAX_OPTIONS ? s : patch(s, qi, (q) => ({ ...q, options: [...q.options, ''] }));
+  optionCount(s, qi) >= MAX_OPTIONS ? s : patch(s, qi, (q) => ({ ...q, options: [...q.options, ''] }));
 
 export const removeOption = (s: Quiz, qi: number, oi: number): Quiz => {
-  if (s.questions[qi].options.length <= MIN_OPTIONS) return s;
+  if (optionCount(s, qi) <= MIN_OPTIONS) return s;
   return patch(s, qi, (q) => ({
     ...q,
     options: q.options.filter((_, i) => i !== oi),
