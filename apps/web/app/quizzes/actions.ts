@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { createQuiz, deleteQuiz as dbDeleteQuiz, getQuiz, updateQuiz } from '@riuh/db';
 import { quizInputSchema } from '@riuh/shared';
 import { getDb } from '@/lib/db';
+import { editorErrors } from '@/lib/editor';
 import { signRoomToken } from '@/lib/room-token';
 import { requireUser } from '@/lib/session';
 import { isUuid } from '@/lib/uuid';
@@ -16,7 +17,7 @@ export async function saveQuiz(id: string | null, input: unknown): Promise<SaveR
   if (!parsed.success) {
     const errors: Record<string, string> = {};
     for (const issue of parsed.error.issues) errors[issue.path.join('.')] ??= issue.message;
-    return { ok: false, errors };
+    return { ok: false, errors: editorErrors(errors) };
   }
   try {
     const db = getDb();

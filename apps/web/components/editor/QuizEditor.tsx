@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { Quiz } from '@riuh/shared';
+import type { Question, Quiz } from '@riuh/shared';
 import { saveQuiz } from '@/app/quizzes/actions';
 import { TIME_LIMITS_MS } from '@riuh/shared';
 import { OptionBadge } from '@/components/host/OptionBadge';
@@ -11,13 +11,23 @@ import {
   addOption,
   addQuestion,
   moveQuestion,
+  patchQuestion,
   removeOption,
   removeQuestion,
   setOption,
+  switchType,
 } from '@/lib/editor';
+import { MapFields } from './MapFields';
+import { NumberFields } from './NumberFields';
+import { OrderFields } from './OrderFields';
+import { errId, field, small } from './shared';
 
-const field = 'w-full border-[3px] border-ink bg-paper p-2 text-lg';
-const small = 'btn px-3 py-1 text-base';
+const TYPE_LABELS: Record<Question['type'], string> = {
+  multiple_choice: 'Multiple choice',
+  number: 'Number',
+  map: 'Map',
+  order: 'Order',
+};
 
 export function QuizEditor({ id, initial }: { id: string | null; initial: Quiz }) {
   const router = useRouter();
@@ -26,7 +36,7 @@ export function QuizEditor({ id, initial }: { id: string | null; initial: Quiz }
   const [pending, start] = useTransition();
   const err = (path: string) =>
     errors[path] && (
-      <p role="alert" className="border-l-4 border-accent pl-2 font-semibold">
+      <p id={errId(path)} role="alert" className="border-l-4 border-accent pl-2 font-semibold">
         {errors[path]}
       </p>
     );
@@ -64,6 +74,16 @@ export function QuizEditor({ id, initial }: { id: string | null; initial: Quiz }
         <fieldset key={qi} className="flex flex-col gap-4 border-[3px] border-ink bg-paper-deep p-4">
           <legend className="bg-paper px-2 font-display text-xl font-extrabold">Question {qi + 1}</legend>
           <label className="flex flex-col gap-1 font-bold">
+            Type
+            <select className={field} aria-label={`Question ${qi + 1} type`} value={q.type} onChange={(e) => update((s) => switchType(s, qi, e.target.value as Question['type']))}>
+              {(Object.keys(TYPE_LABELS) as Question['type'][]).map((t) => (
+                <option key={t} value={t}>
+                  {TYPE_LABELS[t]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 font-bold">
             Question
             <textarea
               className={field}
@@ -78,6 +98,11 @@ export function QuizEditor({ id, initial }: { id: string | null; initial: Quiz }
             {err(`questions.${qi}.prompt`)}
           </label>
 
+          {q.type === 'number' && <NumberFields q={q} qi={qi} errors={errors} set={(f) => update((s) => patchQuestion(s, qi, f))} />}
+          {q.type === 'map' && <MapFields q={q} qi={qi} errors={errors} set={(f) => update((s) => patchQuestion(s, qi, f))} />}
+          {q.type === 'order' && <OrderFields items={q.items} qi={qi} errors={errors} update={update} />}
+
+          {q.type === 'multiple_choice' && (
           <div className="flex flex-col gap-3" role="radiogroup" aria-label={`Question ${qi + 1} correct answer`}>
             {q.options.map((o, oi) => (
               <div key={oi} className="flex flex-col gap-1">
@@ -127,6 +152,7 @@ export function QuizEditor({ id, initial }: { id: string | null; initial: Quiz }
               Add option
             </button>
           </div>
+          )}
 
           <div className="flex flex-wrap items-end justify-between gap-3">
             <label className="flex flex-col gap-1 font-bold">

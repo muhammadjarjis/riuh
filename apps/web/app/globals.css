@@ -74,4 +74,5 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .bar-grow, .rise, .warm-dots { animation: none; }
   .btn { transition: none; }
+  .still, .still * { transition: none !important; }
 }

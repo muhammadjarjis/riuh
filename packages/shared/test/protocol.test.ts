@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { demoQuiz, parseClientMessage } from '../src/index';
+import { demoQuiz, parseClientMessage, quizInputSchema } from '../src/index';
 
 const join = (nickname: string) => JSON.stringify({ type: 'player:join', code: 'ABC234', nickname });
 
@@ -20,25 +20,46 @@ describe('parseClientMessage', () => {
   });
   it('rejects unknown type', () => expect(parseClientMessage('{"type":"hack"}')).toBeNull());
   it('rejects negative/fractional answer', () => {
-    expect(parseClientMessage('{"type":"player:answer","questionIndex":0,"choice":-1}')).toBeNull();
-    expect(parseClientMessage('{"type":"player:answer","questionIndex":0,"choice":1.5}')).toBeNull();
+    expect(parseClientMessage('{"type":"player:answer","questionIndex":0,"answer":{"kind":"choice","index":-1}}')).toBeNull();
+    expect(parseClientMessage('{"type":"player:answer","questionIndex":0,"answer":{"kind":"choice","index":1.5}}')).toBeNull();
   });
   it('accepts ping and answer', () => {
     expect(parseClientMessage('{"type":"ping","clientTime":123.5}')).not.toBeNull();
-    expect(parseClientMessage('{"type":"player:answer","questionIndex":2,"choice":1}')).not.toBeNull();
+    expect(parseClientMessage('{"type":"player:answer","questionIndex":2,"answer":{"kind":"choice","index":1}}')).not.toBeNull();
+  });
+});
+
+describe('answer values', () => {
+  const ans = (answer: unknown) =>
+    parseClientMessage(JSON.stringify({ type: 'player:answer', questionIndex: 0, answer }));
+  it('accepts each kind', () => {
+    expect(ans({ kind: 'number', value: -3.5 })).not.toBeNull();
+    expect(ans({ kind: 'pin', lat: -6.2, lng: 106.8 })).not.toBeNull();
+    expect(ans({ kind: 'order', order: [2, 0, 1] })).not.toBeNull();
+  });
+  it('rejects NaN, bad pin, bad order, old choice field', () => {
+    expect(parseClientMessage('{"type":"player:answer","questionIndex":0,"answer":{"kind":"number","value":NaN}}')).toBeNull();
+    expect(ans({ kind: 'number', value: null })).toBeNull();
+    const raw = (answer: string) =>
+      parseClientMessage(`{"type":"player:answer","questionIndex":0,"answer":${answer}}`);
+    expect(raw('{"kind":"number","value":1e999}')).toBeNull(); // parses to Infinity
+    expect(raw('{"kind":"pin","lat":1e999,"lng":0}')).toBeNull();
+    expect(raw('{"kind":"pin","lat":0,"lng":1e999}')).toBeNull();
+    expect(ans({ kind: 'pin', lat: 200, lng: 0 })).toBeNull();
+    expect(ans({ kind: 'order', order: [0, 1] })).toBeNull();
+    expect(ans({ kind: 'order', order: [0, 1, 2, 3, 4, 5, 6] })).toBeNull();
+    expect(ans({ kind: 'order', order: [0, 1.5, 2] })).toBeNull();
+    expect(parseClientMessage('{"type":"player:answer","questionIndex":0,"choice":1}')).toBeNull();
   });
 });
 
 describe('demoQuiz', () => {
-  it('has 6 valid questions', () => {
+  it('has 6 valid questions covering all four types', () => {
     expect(demoQuiz.questions).toHaveLength(6);
-    for (const q of demoQuiz.questions) {
-      expect(q.options.length).toBeGreaterThanOrEqual(2);
-      expect(q.options.length).toBeLessThanOrEqual(4);
-      expect(Number.isInteger(q.correctIndex)).toBe(true);
-      expect(q.correctIndex).toBeGreaterThanOrEqual(0);
-      expect(q.correctIndex).toBeLessThan(q.options.length);
-      expect(q.timeLimitMs).toBe(20000);
-    }
+    expect(demoQuiz.questions.map((q) => q.type)).toEqual([
+      'multiple_choice', 'multiple_choice', 'number', 'map', 'order', 'multiple_choice',
+    ]);
+    expect(quizInputSchema.safeParse(demoQuiz).success).toBe(true);
+    for (const q of demoQuiz.questions) expect(q.timeLimitMs).toBe(20000);
   });
 });

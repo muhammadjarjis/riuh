@@ -133,7 +133,7 @@ describe('POST /rooms auth', () => {
     await p.next((m) => m.type === 'joined');
     host.send({ type: 'host:start' });
     const q = await p.next(phase('question'));
-    p.send({ type: 'player:answer', questionIndex: q.snapshot.questionIndex, choice: 0 });
+    p.send({ type: 'player:answer', questionIndex: q.snapshot.questionIndex, answer: { kind: 'choice', index: 0 } });
     await host.next(phase('reveal')); // only player answered: question ends early
     host.send({ type: 'host:end' }); // ends early after 1 question
     await host.next(phase('podium'));

@@ -20,7 +20,7 @@ export const startServer = async (opts: { port: number; db?: Db; roomSecret?: st
   const { db, roomSecret } = opts;
   const registry = createRegistry({
     clock: { now: Date.now, setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (h) => clearTimeout(h as NodeJS.Timeout) },
-    random: Math.random, // bots only
+    random: Math.random, // bots and order shuffle
     saveGame: db
       ? (owner, quiz, result) => saveFinishedGame(db, { hostId: owner.userId, quizId: owner.quizId, quiz, result }).then(() => {})
       : undefined,
@@ -100,7 +100,7 @@ export const startServer = async (opts: { port: number; db?: Db; roomSecret?: st
       if (!binding) return fail('not_host', 'Not bound to a room');
       if (msg.type === 'player:answer') {
         if (binding.recipient === 'host') return fail('not_host', 'Host cannot answer');
-        return binding.room.answer(binding.recipient, msg.questionIndex, msg.choice);
+        return binding.room.answer(binding.recipient, msg.questionIndex, msg.answer);
       }
       if (binding.recipient !== 'host') return fail('not_host', 'Host only');
       if (msg.type === 'host:start') binding.room.start();

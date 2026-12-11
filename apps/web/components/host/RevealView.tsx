@@ -1,40 +1,31 @@
 import type { ClientMessage, RoomSnapshot } from '@riuh/shared';
-import { OptionBadge } from './OptionBadge';
+import { ChoiceReveal } from './reveal/ChoiceReveal';
+import { MapReveal } from './reveal/MapReveal';
+import { NumberReveal } from './reveal/NumberReveal';
+import { OrderReveal } from './reveal/OrderReveal';
 
 type Props = { snapshot: RoomSnapshot; send: (m: ClientMessage) => void };
 
 export function RevealView({ snapshot, send }: Props) {
   const { question, reveal } = snapshot;
   if (!question || !reveal) return null;
-  const max = Math.max(1, ...reveal.counts);
+  // The reveal kind always matches the question type; checking both narrows the types.
+  const body =
+    question.type === 'multiple_choice' && reveal.kind === 'choice' ? (
+      <ChoiceReveal options={question.options} reveal={reveal} />
+    ) : question.type === 'number' && reveal.kind === 'number' ? (
+      <NumberReveal min={question.min} max={question.max} unit={question.unit} reveal={reveal} />
+    ) : question.type === 'map' && reveal.kind === 'pin' ? (
+      <MapReveal reveal={reveal} />
+    ) : question.type === 'order' && reveal.kind === 'order' ? (
+      // M = players (bots included) who answered, from the snapshot; unanswered players are not in the denominator.
+      <OrderReveal reveal={reveal} answered={snapshot.players.filter((p) => p.answered).length} />
+    ) : null;
 
   return (
     <div className="flex flex-1 flex-col gap-8">
       <h2 className="font-display text-[clamp(2rem,4vw,3.5rem)] font-extrabold leading-tight">{question.prompt}</h2>
-      <ul className="flex flex-1 flex-col justify-center gap-5">
-        {question.options.map((opt, i) => {
-          const correct = i === reveal.correctIndex;
-          const count = reveal.counts[i] ?? 0;
-          return (
-            <li key={i} className={`flex items-center gap-5 ${correct ? '' : 'opacity-70'}`}>
-              <OptionBadge index={i} />
-              <div className="flex-1">
-                <p className="mb-1 flex items-baseline gap-3 text-2xl font-semibold">
-                  {opt}
-                  {correct && <span className="bg-ink px-2 py-0.5 text-lg font-bold text-paper">Correct</span>}
-                </p>
-                <div className="h-10 border-[3px] border-ink bg-paper">
-                  <div
-                    className={`bar-grow h-full ${correct ? 'bg-accent' : 'bg-ink-soft'}`}
-                    style={{ width: `${(count / max) * 100}%`, animationDelay: `${i * 120}ms` }}
-                  />
-                </div>
-              </div>
-              <p className="w-20 text-right font-display text-5xl font-extrabold tabular-nums">{count}</p>
-            </li>
-          );
-        })}
-      </ul>
+      {body}
       <button className="btn btn-accent self-end text-2xl" onClick={() => send({ type: 'host:next' })}>
         Show leaderboard
       </button>

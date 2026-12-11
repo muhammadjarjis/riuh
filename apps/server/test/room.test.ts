@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { demoQuiz, rankPlayers, type ServerMessage } from '@riuh/shared';
 import { Room } from '../src/room';
-import { createFakeClock, type FakeClock } from './fake-clock';
+import { asChoice, choice, correctOf, createFakeClock, mcDemo, type FakeClock } from './fake-clock';
 
 let clock: FakeClock;
 let sent: Array<{ to: string; msg: ServerMessage }>;
@@ -41,13 +41,13 @@ describe('Room', () => {
     joinOk('Budi');
     room.start();
     clock.tick(5000);
-    room.answer(playerId, 0, 1);
+    room.answer(playerId, 0, choice(1));
     clock.tick(15500);
     const snap = room.snapshotFor('host');
     expect(snap.phase).toBe('reveal');
-    expect(snap.reveal?.correctIndex).toBe(1);
+    expect(asChoice(snap.reveal).correctIndex).toBe(1);
     expect(snap.reveal?.points[playerId]).toBe(875);
-    expect(snap.reveal?.counts.reduce((a, b) => a + b, 0)).toBe(1);
+    expect(asChoice(snap.reveal).counts.reduce((a, b) => a + b, 0)).toBe(1);
     expect(snap.players.find((p) => p.id === playerId)?.score).toBe(875);
   });
 
@@ -56,12 +56,12 @@ describe('Room', () => {
     joinOk('Budi');
     room.start();
     clock.tick(5000);
-    room.answer(playerId, 0, 1);
-    room.answer(playerId, 0, 0);
+    room.answer(playerId, 0, choice(1));
+    room.answer(playerId, 0, choice(0));
     clock.tick(15500);
     const snap = room.snapshotFor('host');
     expect(snap.reveal?.points[playerId]).toBe(875);
-    expect(snap.reveal?.counts).toEqual([0, 1, 0, 0]);
+    expect(asChoice(snap.reveal).counts).toEqual([0, 1, 0, 0]);
   });
 
   it('accepts an answer at endsAt+400 and rejects one at endsAt+600', () => {
@@ -69,13 +69,13 @@ describe('Room', () => {
     const b = joinOk('Budi');
     room.start();
     clock.tick(20400);
-    room.answer(a.playerId, 0, 1);
+    room.answer(a.playerId, 0, choice(1));
     expect(room.phase).toBe('question');
     clock.tick(200);
     expect(room.phase).toBe('reveal'); // timer fired at +500
-    room.answer(b.playerId, 0, 1);
+    room.answer(b.playerId, 0, choice(1));
     const snap = room.snapshotFor('host');
-    expect(snap.reveal?.counts).toEqual([0, 1, 0, 0]);
+    expect(asChoice(snap.reveal).counts).toEqual([0, 1, 0, 0]);
     expect(snap.reveal?.points[b.playerId]).toBe(0);
   });
 
@@ -85,8 +85,8 @@ describe('Room', () => {
     room.start();
     clock.skip(20600); // timer has not fired yet
     expect(room.phase).toBe('question');
-    room.answer(a.playerId, 0, 1);
-    expect(room.snapshotFor(a.playerId).you?.answeredChoice).toBeNull();
+    room.answer(a.playerId, 0, choice(1));
+    expect(room.snapshotFor(a.playerId).you?.answered).toBeNull();
 
     room = new Room('ABC123', 'host-token', demoQuiz, { clock, random: Math.random, send: () => {} });
     const c = joinOk('Cici');
@@ -94,8 +94,8 @@ describe('Room', () => {
     room.start();
     clock.skip(20500);
     expect(room.phase).toBe('question');
-    room.answer(c.playerId, 0, 1);
-    expect(room.snapshotFor(c.playerId).you?.answeredChoice).toBe(1);
+    room.answer(c.playerId, 0, choice(1));
+    expect(room.snapshotFor(c.playerId).you?.answered).toEqual(choice(1));
     clock.tick(1);
     expect(room.snapshotFor('host').reveal?.points[c.playerId]).toBe(500);
     expect(b.playerId).toBeDefined();
@@ -113,9 +113,9 @@ describe('Room', () => {
     const b = joinOk('Budi');
     room.start();
     clock.tick(3000);
-    room.answer(a.playerId, 0, 1);
+    room.answer(a.playerId, 0, choice(1));
     expect(room.phase).toBe('question');
-    room.answer(b.playerId, 0, 2);
+    room.answer(b.playerId, 0, choice(2));
     expect(room.phase).toBe('reveal');
   });
 
@@ -130,13 +130,14 @@ describe('Room', () => {
   });
 
   it('next() through the last question reaches podium with ranking from rankPlayers', () => {
+    room = new Room('ABC123', 'host-token', mcDemo, { clock, random: Math.random, send: (to, msg) => sent.push({ to, msg }) });
     const a = joinOk('Rina');
     const b = joinOk('Budi');
     room.start();
-    for (let q = 0; q < demoQuiz.questions.length; q++) {
+    for (let q = 0; q < mcDemo.questions.length; q++) {
       clock.tick(2000);
-      room.answer(a.playerId, q, demoQuiz.questions[q].correctIndex);
-      room.answer(b.playerId, q, (demoQuiz.questions[q].correctIndex + 1) % 4);
+      room.answer(a.playerId, q, choice(correctOf(mcDemo.questions[q])));
+      room.answer(b.playerId, q, choice((correctOf(mcDemo.questions[q]) + 1) % 4));
       expect(room.phase).toBe('reveal');
       room.next();
       expect(room.phase).toBe('leaderboard');
@@ -145,7 +146,7 @@ describe('Room', () => {
     expect(room.phase).toBe('podium');
     const snap = room.snapshotFor('host');
     const expected = rankPlayers(
-      snap.players.map((p) => ({ id: p.id, score: p.score, totalAnswerMs: 2000 * 6 })),
+      snap.players.map((p) => ({ id: p.id, score: p.score, totalAnswerMs: 2000 * mcDemo.questions.length })),
     ).map((p) => ({ id: p.id, rank: p.rank }));
     expect(snap.ranking).toEqual(expected);
     expect(snap.ranking[0]).toEqual({ id: a.playerId, rank: 1 });
@@ -158,8 +159,8 @@ describe('Room', () => {
     const a = joinOk('Rina');
     joinOk('Budi');
     room.start();
-    room.answer(a.playerId, 3, 1);
-    expect(room.snapshotFor(a.playerId).you?.answeredChoice).toBeNull();
+    room.answer(a.playerId, 3, choice(1));
+    expect(room.snapshotFor(a.playerId).you?.answered).toBeNull();
     expect(room.snapshotFor('host').players.find((p) => p.id === a.playerId)?.answered).toBe(false);
   });
 
@@ -168,8 +169,8 @@ describe('Room', () => {
     room.start();
     clock.tick(4000);
     const late = joinOk('Late');
-    room.answer(late.playerId, 0, 1);
-    expect(room.snapshotFor(late.playerId).you?.answeredChoice).toBe(1);
+    room.answer(late.playerId, 0, choice(1));
+    expect(room.snapshotFor(late.playerId).you?.answered).toEqual(choice(1));
     room.end();
     expect(room.phase).toBe('podium');
     clock.tick(30000); // stale timer must not fire

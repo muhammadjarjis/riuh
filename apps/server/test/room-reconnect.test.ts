@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { demoQuiz, type ServerMessage } from '@riuh/shared';
 import { Room } from '../src/room';
-import { createFakeClock, type FakeClock } from './fake-clock';
+import { asChoice, choice, correctOf, createFakeClock, type FakeClock } from './fake-clock';
 
 let clock: FakeClock;
 let sent: Array<{ to: string; msg: ServerMessage }>;
@@ -31,14 +31,14 @@ describe('reconnect and late join', () => {
     joinOk('Budi');
     room.start();
     clock.tick(5000);
-    room.answer(a.playerId, 0, 1);
+    room.answer(a.playerId, 0, choice(1));
     room.playerDisconnect(a.playerId);
     clock.tick(15500);
     const r = room.resume(a.playerToken);
     expect(r).toEqual({ playerId: a.playerId });
     const snap = room.snapshotFor(a.playerId);
     expect(snap.phase).toBe('reveal');
-    expect(snap.you).toEqual({ playerId: a.playerId, score: 875, answeredChoice: 1 });
+    expect(snap.you).toEqual({ playerId: a.playerId, score: 875, answered: choice(1) });
   });
 
   it('resume with a wrong token is bad_token', () => {
@@ -48,7 +48,7 @@ describe('reconnect and late join', () => {
   it('late join during question 2 scores 0 and may answer before endsAt', () => {
     const a = joinOk('Rina');
     room.start();
-    room.answer(a.playerId, 0, 1);
+    room.answer(a.playerId, 0, choice(1));
     clock.tick(100);
     room.next();
     room.next();
@@ -56,8 +56,8 @@ describe('reconnect and late join', () => {
     clock.tick(3000);
     const late = joinOk('Late');
     expect(room.snapshotFor(late.playerId).you?.score).toBe(0);
-    room.answer(late.playerId, 1, 0);
-    expect(room.snapshotFor(late.playerId).you?.answeredChoice).toBe(0);
+    room.answer(late.playerId, 1, choice(0));
+    expect(room.snapshotFor(late.playerId).you?.answered).toEqual(choice(0));
   });
 
   it('join after the game ended is game_over', () => {

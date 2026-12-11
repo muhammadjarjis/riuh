@@ -67,7 +67,7 @@ export const questions = pgTable(
     position: integer('position').notNull(),
     type: text('type').notNull(),
     prompt: text('prompt').notNull(),
-    payload: jsonb('payload').$type<{ options: string[]; correctIndex: number }>().notNull(),
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
     timeLimitMs: integer('time_limit_ms').notNull(),
   },
   (t) => [unique().on(t.quizId, t.position)],

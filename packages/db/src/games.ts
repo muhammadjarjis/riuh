@@ -1,5 +1,5 @@
 import { and, count, desc, eq } from 'drizzle-orm';
-import { rankPlayers, type Quiz } from '@riuh/shared';
+import { answerValueSchema, buildReveal, rankPlayers, type AnswerValue, type Quiz, type RevealPayload } from '@riuh/shared';
 import type { Db } from './client';
 import { answers, gamePlayers, games, quizzes } from './schema';
 
@@ -12,7 +12,7 @@ export type FinishedGameInput = {
     endedAt: number;
     questionsPlayed: number;
     players: Array<{ id: string; nickname: string; score: number; totalAnswerMs: number }>;
-    answers: Array<{ questionIndex: number; playerId: string; choice: number; receivedAt: number; points: number }>;
+    answers: Array<{ questionIndex: number; playerId: string; value: AnswerValue; receivedAt: number; points: number }>;
   };
 };
 
@@ -58,7 +58,7 @@ export const saveFinishedGame = (db: Db, { hostId, quizId, quiz, result }: Finis
               gameId: game.id,
               questionIndex: a.questionIndex,
               gamePlayerId: ids.get(a.playerId)!,
-              value: { choice: a.choice },
+              value: a.value,
               receivedAt: new Date(a.receivedAt),
               points: a.points,
             },
@@ -69,6 +69,15 @@ export const saveFinishedGame = (db: Db, { hostId, quizId, quiz, result }: Finis
     return game.id;
   });
 
+// step-2 rows are `{ choice: n }`; unknown shapes are skipped
+const toAnswerValue = (raw: unknown): AnswerValue[] => {
+  const legacy = raw as { choice?: unknown } | null;
+  const parsed = answerValueSchema.safeParse(
+    typeof legacy?.choice === 'number' ? { kind: 'choice', index: legacy.choice } : raw,
+  );
+  return parsed.success ? [parsed.data] : [];
+};
+
 export const getGame = async (db: Db, hostId: string, gameId: string) => {
   const [game] = await db
     .select()
@@ -77,11 +86,9 @@ export const getGame = async (db: Db, hostId: string, gameId: string) => {
   if (!game) return null;
   const players = await db.select().from(gamePlayers).where(eq(gamePlayers.gameId, gameId));
   const rows = await db.select().from(answers).where(eq(answers.gameId, gameId));
-  const perQuestion = game.quiz.questions.slice(0, game.questionsPlayed).map((q, i) => {
-    const counts = q.options.map(() => 0);
-    for (const a of rows) if (a.questionIndex === i) counts[(a.value as { choice: number }).choice]++;
-    return { counts, correctIndex: q.correctIndex };
-  });
+  const perQuestion: RevealPayload[] = game.quiz.questions.slice(0, game.questionsPlayed).map((q, i) =>
+    buildReveal(q, rows.flatMap((a) => (a.questionIndex === i ? toAnswerValue(a.value) : []))),
+  );
   return {
     id: game.id,
     quiz: game.quiz,
@@ -92,6 +99,8 @@ export const getGame = async (db: Db, hostId: string, gameId: string) => {
       .map((p) => ({ id: p.id, nickname: p.nickname, score: p.finalScore, rank: p.rank, totalAnswerMs: p.totalAnswerMs }))
       .sort((a, b) => a.rank - b.rank || a.totalAnswerMs - b.totalAnswerMs),
     perQuestion,
+    /** Stored answers per played question (the M in "N of M" for order questions). */
+    answeredPerQuestion: perQuestion.map((_, i) => rows.filter((a) => a.questionIndex === i && toAnswerValue(a.value).length > 0).length),
   };
 };
 
