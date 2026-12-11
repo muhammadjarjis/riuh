@@ -12,6 +12,7 @@
   "dependencies": {
     "@riuh/db": "*",
     "@riuh/shared": "*",
+    "ai": "^7.1.4",
     "better-auth": "^1.7.30",
     "jose": "^6.3.1",
     "maplibre-gl": "^6.22.0",
