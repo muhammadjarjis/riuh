@@ -26,7 +26,7 @@ const HEADERS = {
 
 /** Sends one request, no redirect following. Injectable for tests. */
 export type Requester = (url: URL, signal: AbortSignal) => Promise<IncomingMessage>;
-export type FetchDeps = { lookup?: typeof dns.lookup; request?: Requester };
+export type FetchDeps = { lookup?: typeof dns.lookup; request?: Requester; timeoutMs?: number };
 
 const checkUrl = (u: URL): void => {
   if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new PageFetchError('bad_url', 'scheme');
@@ -51,12 +51,12 @@ export const realRequester = (lookupFn: typeof dns.lookup): Requester => (url, s
           return options.all ? cb(null, addrs) : cb(null, addrs[0].address, addrs[0].family);
         });
     const mod = url.protocol === 'https:' ? https : http;
-    const req = mod.request(url, { method: 'GET', headers: HEADERS, lookup, signal } as https.RequestOptions, resolve);
+    const req = mod.request(url, { method: 'GET', headers: HEADERS, lookup, signal, agent: false } as https.RequestOptions, resolve);
     req.on('error', (e) => reject(blocked ? new PageFetchError('blocked_address', url.hostname) : e));
     req.end();
   });
 
-const readBody = (res: IncomingMessage): Promise<Buffer> =>
+const readBody = (res: IncomingMessage, signal: AbortSignal): Promise<Buffer> =>
   new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
@@ -66,8 +66,10 @@ const readBody = (res: IncomingMessage): Promise<Buffer> =>
       chunks.push(c);
     });
     res.on('end', () => resolve(Buffer.concat(chunks)));
-    res.on('error', reject);
-    res.on('close', () => reject(new PageFetchError('http_error', 'closed early')));
+    signal.addEventListener('abort', () => res.destroy(), { once: true });
+    const fail = (e: Error) => reject(signal.aborted ? new PageFetchError('timeout') : e);
+    res.on('error', fail);
+    res.on('close', () => fail(new PageFetchError('http_error', 'closed early')));
   });
 
 const decodeBody = (buf: Buffer, contentType: string): string => {
@@ -84,18 +86,18 @@ const run = async (startUrl: string, deps: FetchDeps, signal: AbortSignal) => {
     const res = await request(url, signal);
     const status = res.statusCode ?? 0;
     if (status >= 300 && status < 400) {
-      res.resume();
+      res.destroy();
       const loc = res.headers.location;
       if (!loc) throw new PageFetchError('http_error', `${status} without location`);
       if (hop >= MAX_REDIRECTS) throw new PageFetchError('too_many_redirects');
       try { url = new URL(loc, url); } catch { throw new PageFetchError('bad_url', 'bad redirect'); }
       continue;
     }
-    if (status < 200 || status >= 300) { res.resume(); throw new PageFetchError('http_error', String(status)); }
+    if (status < 200 || status >= 300) { res.destroy(); throw new PageFetchError('http_error', String(status)); }
     const type = String(res.headers['content-type'] ?? '');
     if (!/^\s*text\/(html|plain)\s*(;|$)/i.test(type)) { res.destroy(); throw new PageFetchError('bad_type', type); }
     if (Number(res.headers['content-length']) > MAX_BYTES) { res.destroy(); throw new PageFetchError('too_large'); }
-    const html = decodeBody(await readBody(res), type);
+    const html = decodeBody(await readBody(res, signal), type);
     const text = /^\s*text\/plain/i.test(type) ? html.replace(/\s+/g, ' ').trim().slice(0, 12_000) : extractText(html);
     if (text.length < MIN_CHARS) throw new PageFetchError('too_little_text');
     return { text, host: url.hostname };
@@ -103,7 +105,7 @@ const run = async (startUrl: string, deps: FetchDeps, signal: AbortSignal) => {
 };
 
 export const fetchPageText = async (url: string, deps: FetchDeps = {}): Promise<{ text: string; host: string }> => {
-  const timer = AbortSignal.timeout(TOTAL_TIMEOUT_MS);
+  const timer = AbortSignal.timeout(deps.timeoutMs ?? TOTAL_TIMEOUT_MS);
   try {
     return await run(url, deps, timer);
   } catch (e) {

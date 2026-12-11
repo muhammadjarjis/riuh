@@ -103,10 +103,12 @@ describe('redirects and responses', () => {
   });
   it('timeout when requester never answers', async () => {
     const request: Requester = (_u, signal) => new Promise((_r, rej) => signal.addEventListener('abort', () => rej(new Error('aborted'))));
-    const t = Date.now();
-    expect(await reasonOf(fetchPageText('http://e.com/', { request }))).toBe('timeout');
-    expect(Date.now() - t).toBeLessThan(12_000);
-  }, 15_000);
+    expect(await reasonOf(fetchPageText('http://e.com/', { request, timeoutMs: 50 }))).toBe('timeout');
+  });
+  it('timeout while reading a stalled body', async () => {
+    const stalled = () => Object.assign(new Readable({ read() {} }), { statusCode: 200, headers: { 'content-type': 'text/html' } }) as unknown as IncomingMessage;
+    expect(await reasonOf(fetchPageText('http://e.com/', { request: async () => stalled(), timeoutMs: 50 }))).toBe('timeout');
+  });
   it('decodes latin1 charset', async () => {
     const res = Object.assign(Readable.from([Buffer.from(`<p>${'caf\xe9 '.repeat(60)}</p>`, 'latin1')]), { statusCode: 200, headers: { 'content-type': 'text/html; charset=iso-8859-1' } }) as unknown as IncomingMessage;
     expect((await fetchPageText('http://e.com/', { request: async () => res })).text).toContain('café');
