@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
+    "@riuh/db": "*",
     "@riuh/shared": "*",
     "hono": "^5.0.1",
     "ws": "^8.23.2",
