@@ -1,6 +1,7 @@
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { demoQuiz, type QuizInput } from '@riuh/shared';
-import { createQuiz, deleteQuiz, getQuiz, listQuizzes, updateQuiz, user, type Db } from '../src/index';
+import { createQuiz, deleteQuiz, getQuiz, listQuizzes, quizzes, updateQuiz, user, type Db } from '../src/index';
 import { createTestDb } from './helpers';
 
 const mkUser = (db: Db, id: string) =>
@@ -54,6 +55,9 @@ describe('quizzes', () => {
     const b = await createQuiz(db, 'u1', quiz(2, 'B'));
     await createQuiz(db, 'u2', quiz(1, 'Other'));
     await updateQuiz(db, 'u1', a, quiz(3, 'A2'));
+    // fixed timestamps: the order must not depend on how fast the statements ran
+    await db.update(quizzes).set({ updatedAt: new Date('2026-01-02') }).where(eq(quizzes.id, a));
+    await db.update(quizzes).set({ updatedAt: new Date('2026-01-01') }).where(eq(quizzes.id, b));
     const rows = await listQuizzes(db, 'u1');
     expect(rows.map((r) => [r.id, r.title, r.questionCount])).toEqual([
       [a, 'A2', 3],
