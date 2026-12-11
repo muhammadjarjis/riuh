@@ -56,7 +56,7 @@ export const generateQuiz = async (
         system,
         prompt,
         output: Output.object({ schema: modelQuizSchema }),
-        maxRetries: 0, // API errors are never retried
+        maxRetries: 0, // we own the single retry; SDK retries would re-hit 402/429 and burn quota
         ...(deps.fallbackModels?.length && { providerOptions: { gateway: { models: deps.fallbackModels } } }),
       });
       const { quiz, dropped } = cleanGeneratedQuiz(output, req);
@@ -68,6 +68,7 @@ export const generateQuiz = async (
     } catch (e) {
       if (NoObjectGeneratedError.isInstance(e)) continue; // schema/parse failure: retry once
       console.error('AI call failed', { status: statusOf(e), model: modelId(deps.model) });
+      if (best) break; // a retry failed but the first attempt left a usable partial quiz
       throw new GenerateError('unavailable');
     }
   }

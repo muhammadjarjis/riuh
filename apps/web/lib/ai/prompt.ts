@@ -7,6 +7,9 @@ const TYPE_RULES: Record<GenerateRequest['types'][number], string> = {
   order: '- order: items holds 3 to 6 items in the correct order.',
 };
 
+// Input must not be able to close its own fence.
+const defang = (t: string) => t.replaceAll('>>>', '\u203a\u203a\u203a').replaceAll('<<<', '\u2039\u2039\u2039');
+
 /** Pure prompt builder. Page text and topic are fenced as data so injected instructions stay content. */
 export const buildPrompt = (req: GenerateRequest, pageText?: string): { system: string; prompt: string } => {
   const { count, types, source } = req;
@@ -21,7 +24,7 @@ export const buildPrompt = (req: GenerateRequest, pageText?: string): { system: 
   ].join('\n');
   const prompt =
     source.kind === 'topic'
-      ? `Topic:\n<<<TOPIC\n${source.text}\nTOPIC>>>`
-      : `Build the quiz from this web page text (host ${new URL(source.url).host}):\n<<<PAGE\n${pageText ?? ''}\nPAGE>>>`;
+      ? `Topic:\n<<<TOPIC\n${defang(source.text)}\nTOPIC>>>`
+      : `Build the quiz from this web page text (host ${new URL(source.url).host}):\n<<<PAGE\n${defang(pageText ?? '')}\nPAGE>>>`;
   return { system, prompt };
 };
