@@ -1,7 +1,9 @@
 import Link from 'next/link';
+import { connection } from 'next/server';
 import { SignInForm } from '@/components/SignInForm';
 
-export default function SignIn() {
+export default async function SignIn() {
+  await connection(); // env read per request, not at build
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-8 p-8">
       <h1 className="font-display text-5xl font-extrabold">Sign in to host</h1>

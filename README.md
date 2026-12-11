@@ -73,7 +73,7 @@ Hosts sign in (GitHub), build quizzes in an editor, host them, and see results a
 ```bash
 brew install postgresql@17 && brew services start postgresql@17
 /opt/homebrew/opt/postgresql@17/bin/createdb riuh   # or add that bin dir to PATH first
-cp .env.example .env                                # then fill in the secrets
+cp .env.example .env                                # then set ROOM_SECRET and BETTER_AUTH_SECRET (left empty on purpose)
 openssl rand -hex 32                                # run twice: ROOM_SECRET, BETTER_AUTH_SECRET
 npm run db:migrate
 ```
