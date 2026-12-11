@@ -1,7 +1,7 @@
 import { and, count, desc, eq } from 'drizzle-orm';
 import { rankPlayers, type Quiz } from '@riuh/shared';
 import type { Db } from './client';
-import { answers, gamePlayers, games } from './schema';
+import { answers, gamePlayers, games, quizzes } from './schema';
 
 export type FinishedGameInput = {
   hostId: string;
@@ -18,11 +18,13 @@ export type FinishedGameInput = {
 
 export const saveFinishedGame = (db: Db, { hostId, quizId, quiz, result }: FinishedGameInput): Promise<string> =>
   db.transaction(async (tx) => {
+    // the host may have deleted the quiz mid-game: keep the game, drop the link
+    const [live] = await tx.select({ id: quizzes.id }).from(quizzes).where(and(eq(quizzes.id, quizId), eq(quizzes.ownerId, hostId)));
     const [game] = await tx
       .insert(games)
       .values({
         hostId,
-        quizId,
+        quizId: live?.id ?? null,
         quiz,
         questionsPlayed: result.questionsPlayed,
         startedAt: new Date(result.startedAt),

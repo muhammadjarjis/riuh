@@ -33,6 +33,13 @@ const result = {
 const save = () => saveFinishedGame(db, { hostId: 'u1', quizId, quiz: demoQuiz, result });
 
 describe('games', () => {
+  it('saves with null quizId when the quiz was deleted mid-game', async () => {
+    await deleteQuiz(db, 'u1', quizId);
+    const g = (await getGame(db, 'u1', await save()))!;
+    expect(g.quiz.title).toBe(demoQuiz.title);
+    expect((await db.select().from(games))[0].quizId).toBeNull();
+  });
+
   it('saves and reads ranked players, counts and dates', async () => {
     const g = (await getGame(db, 'u1', await save()))!;
     expect(g.players.map((p) => [p.nickname, p.rank])).toEqual([['Sari', 1], ['Budi', 2], ['Rina', 2], ['Idle', 4]]);
