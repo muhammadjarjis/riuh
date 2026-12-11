@@ -37,9 +37,12 @@ export function useRoom(code: string, role: RoomRole) {
   const nicknameRef = useRef(nickname);
   const joinedRef = useRef(false);
 
-  const send = useCallback((msg: ClientMessage) => {
+  /** True when the message was written to an OPEN socket. */
+  const send = useCallback((msg: ClientMessage): boolean => {
     const ws = socketRef.current;
-    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+    if (ws?.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify(msg));
+    return true;
   }, []);
 
   const tryJoin = useCallback(() => {

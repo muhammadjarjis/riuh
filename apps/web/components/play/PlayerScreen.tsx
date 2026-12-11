@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react';
 import type { RoomSnapshot } from '@riuh/shared';
 import { useRoom } from '@/lib/useRoom';
 import { useCountdown } from '@/lib/useCountdown';
-import { isValidNickname } from '@/lib/play';
+import { canAnswer, isValidNickname } from '@/lib/play';
 import { OptionBadge } from '@/components/host/OptionBadge';
 
 const JOIN_ERRORS: Record<string, string> = {
@@ -100,7 +100,7 @@ export function PlayerScreen({ code }: { code: string }) {
       {!snapshot?.you ? (
         <p className="m-auto font-display text-3xl font-extrabold">Joining…</p>
       ) : (
-        <Phase snapshot={snapshot} you={snapshot.you} offset={offset} offsetReady={offsetReady} send={send} />
+        <Phase snapshot={snapshot} you={snapshot.you} status={status} offset={offset} offsetReady={offsetReady} send={send} />
       )}
     </main>
   );
@@ -111,12 +111,14 @@ type You = NonNullable<RoomSnapshot['you']>;
 function Phase({
   snapshot,
   you,
+  status,
   offset,
   offsetReady,
   send,
 }: {
   snapshot: RoomSnapshot;
   you: You;
+  status: string;
   offset: number;
   offsetReady: boolean;
   send: ReturnType<typeof useRoom>['send'];
@@ -133,7 +135,7 @@ function Phase({
         </Centered>
       );
     case 'question':
-      return <Question key={snapshot.questionIndex} snapshot={snapshot} you={you} offset={offset} offsetReady={offsetReady} send={send} />;
+      return <Question key={snapshot.questionIndex} snapshot={snapshot} you={you} status={status} offset={offset} offsetReady={offsetReady} send={send} />;
     case 'reveal': {
       const { reveal } = snapshot;
       const points = reveal?.points[you.playerId] ?? 0;
@@ -183,12 +185,14 @@ function Centered({ title, children }: { title: string; children: ReactNode }) {
 function Question({
   snapshot,
   you,
+  status,
   offset,
   offsetReady,
   send,
 }: {
   snapshot: RoomSnapshot;
   you: You;
+  status: string;
   offset: number;
   offsetReady: boolean;
   send: ReturnType<typeof useRoom>['send'];
@@ -197,9 +201,16 @@ function Question({
   const left = useCountdown(endsAt, offset);
   // Optimistic highlight only; `you.answeredChoice` is authoritative.
   const [picked, setPicked] = useState<number | null>(null);
+  // A tap sent before a drop may be lost: forget it unless the server confirms it.
+  const [prevStatus, setPrevStatus] = useState(status);
+  if (prevStatus !== status) {
+    setPrevStatus(status);
+    if (status !== 'open') setPicked(null);
+  }
   if (!question) return null;
+  const confirmed = you.answeredChoice !== null;
   const chosen = you.answeredChoice ?? picked;
-  const locked = chosen !== null || (offsetReady && left === 0);
+  const locked = !canAnswer(status, offsetReady, left, chosen);
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -220,8 +231,7 @@ function Question({
               disabled={locked}
               aria-pressed={chosen === i}
               onClick={() => {
-                setPicked(i);
-                send({ type: 'player:answer', questionIndex, choice: i });
+                if (send({ type: 'player:answer', questionIndex, choice: i })) setPicked(i);
               }}
             >
               <OptionBadge index={i} />
@@ -230,11 +240,9 @@ function Question({
           </li>
         ))}
       </ul>
-      {chosen !== null && (
-        <p className="text-center text-lg font-semibold" aria-live="polite">
-          Answer locked in
-        </p>
-      )}
+      <p className="text-center text-lg font-semibold" aria-live="polite">
+        {confirmed ? 'Answer locked in' : picked !== null ? 'Sending…' : ''}
+      </p>
     </div>
   );
 }
