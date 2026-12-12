@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { SERVER_URL } from '@/lib/server';
 
 export function WarmUp({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
@@ -11,7 +10,7 @@ export function WarmUp({ children }: { children: ReactNode }) {
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try {
-        const res = await fetch(`${SERVER_URL}/health`, { cache: 'no-store' });
+        const res = await fetch('/api/wake', { cache: 'no-store' });
         if (res.ok) return !stop && setReady(true);
       } catch {
         // server asleep or unreachable: keep polling

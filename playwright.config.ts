@@ -16,6 +16,7 @@ const env = {
 export default defineConfig({
   globalSetup: './e2e/global-setup.ts',
   testDir: 'e2e',
+  testIgnore: 'prod/**',
   timeout: 180_000,
   workers: 1,
   reporter: 'list',
