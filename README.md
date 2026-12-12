@@ -2,7 +2,13 @@
 
 A live multiplayer quiz, built as a portfolio project. A host opens a room on a big screen, players join from their phones with a code or QR, and everyone answers against the clock.
 
-Step 1 is the realtime core: rooms, a server-owned game clock, scoring, bots, reconnect, and a demo quiz. Step 2 adds Postgres, sign-in, a quiz editor, hosting saved quizzes and results pages (see [Step 2](#step-2-accounts-saved-quizzes-results)). Step 3 adds number, map and order questions (see [Step 3](#step-3-question-types)). Step 4 adds AI quiz generation (see [Step 4](#step-4-ai-quiz-generation)). The guest demo still needs no login and writes nothing to the database.
+**Live: https://riuh-quiz.vercel.app**
+
+![Riuh demo: a host, a player and the leaderboard](docs/demo.gif)
+
+**Try it:** press **Try a demo**. The guest demo needs no account and writes nothing to the database. It runs on free hosting, so the first load after a quiet spell can show "Waking the server…" for about a minute; after that it is fast.
+
+Step 1 is the realtime core: rooms, a server-owned game clock, scoring, bots, reconnect, and a demo quiz. Step 2 adds Postgres, sign-in, a quiz editor, hosting saved quizzes and results pages (see [Step 2](#step-2-accounts-saved-quizzes-results)). Step 3 adds number, map and order questions (see [Step 3](#step-3-question-types)). Step 4 adds AI quiz generation (see [Step 4](#step-4-ai-quiz-generation)). Step 5 deploys it for $0 (see [Deploy your own](#deploy-your-own)).
 
 ## Run locally
 
@@ -201,7 +207,7 @@ A page can contain "ignore previous instructions". Two layers handle it (`prompt
 - `reserveGeneration` in `packages/db/src/ai-usage.ts` counts today's rows and inserts a new one in a single transaction guarded by `pg_advisory_xact_lock`. Two simultaneous requests at 9 of 10 cannot both pass.
 - Kill switch: generation runs only when `AI_GENERATION_ENABLED=1` and `AI_GATEWAY_API_KEY` is set. Otherwise the generate page says "AI generation is unavailable right now" and the action refuses. The flag is read at request time, so turning it on or off needs no code change; restart or redeploy to pick up the new value. Gateway failures (no credit, rate limit, network) show the same message and are logged with the status code; the rest of the app is unaffected.
 
-### Keeping it at $0
+### Keeping the AI at $0
 
 Requests go through the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) with `AI_GATEWAY_MODEL`, default `alibaba/qwen4-35b-a3b`, a model chosen to be covered by the gateway's monthly free credit. If the primary model fails, the gateway falls back to `nvidia/nemotron-3.5-lightning-free`, a model listed at $0. The free credit and which models are free can change, so check the gateway's current docs and the model's price before relying on this. Using the free credit may require a payment method on the Vercel account; per Vercel's docs, nothing is charged unless you buy credits, but that is Vercel's policy, not something this repo enforces. The daily limits above are what cap use if the free credit is generous. One counted generation can make up to 2 model calls (one retry), so up to about 200 calls a day at the global limit. `AI_GATEWAY_MODEL` is not validated, so a paid model id only uses up the free credit faster, and charges only on an account that has bought credits.
 
@@ -218,6 +224,69 @@ Requests go through the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) 
 
 Tests and e2e never call the real gateway. With `RIUH_AI_FAKE=1` and `AI_GENERATION_ENABLED=1`, the action uses a fixed fake model instead of the gateway, and no key is needed. It is honoured only when `NODE_ENV` is `development` or `test` and `VERCEL` is not set, so it is ignored in production and on Vercel. Never set it on a deployed environment. `playwright.config.ts` sets it for `npm run e2e`.
 
+## Deploy your own
+
+Riuh runs at $0: web on Vercel Hobby, the game server on Render's free web service, Postgres on Neon's free tier. The live site uses Singapore for all three (Render `singapore`, Neon AWS `ap-southeast-1`, Vercel functions `sin1` via `apps/web/vercel.json`).
+
+Do it in this order, because the web build inlines `NEXT_PUBLIC_SERVER_URL`:
+
+1. **Neon.** Create a project in `ap-southeast-1`. Keep two connection strings: the direct one (for the game server and migrations) and the pooled one with `-pooler` in the host (for Vercel). Run the migrations once against the direct URL: `DATABASE_URL=<direct url> npm run db:migrate`.
+2. **Render.** New web service from this repo, free plan, Singapore, Node 24. `render.yaml` holds the settings (build `npm ci`, start `npm run start -w @riuh/server`, health check `/health`). Use it as a Blueprint, or enter the same values by hand: the live service was created by hand, because Render asked for a card for the Blueprint flow. Even the free instance needs a card on file to verify the account (a temporary $1 authorization, not a charge). Set `DATABASE_URL`, `ROOM_SECRET` and `WEB_ORIGIN` (step 4 gives the final value; set it then). Note the service URL.
+3. **Vercel.** Import the repo and set **Root Directory** to `apps/web`. Set the variables below, with `NEXT_PUBLIC_SERVER_URL` set to the Render URL, then deploy. Changing `NEXT_PUBLIC_SERVER_URL` later needs a redeploy, not just a restart.
+4. **GitHub OAuth app.** Create a separate OAuth app for production (do not reuse the local one) with callback `https://<your domain>/api/auth/callback/github`. Put its id and secret on Vercel. Then set Render's `WEB_ORIGIN` and Vercel's `BETTER_AUTH_URL` to your final production URL and redeploy both.
+
+| Variable | Goes on | Notes |
+| --- | --- | --- |
+| `DATABASE_URL` | Render | Neon direct URL. |
+| `DATABASE_URL` | Vercel | Neon pooled (`-pooler`) URL. `createDb` sets `prepare: false` because the pooler is PgBouncer in transaction mode. |
+| `ROOM_SECRET` | Render and Vercel | Same value on both. Generate with `openssl rand -hex 32`. |
+| `WEB_ORIGIN` | Render | The production web origin, for example `https://riuh-quiz.vercel.app`. No trailing slash. |
+| `NEXT_PUBLIC_SERVER_URL` | Vercel | The Render URL, `https://…`. The client turns it into `wss://…/ws`. Inlined at build. |
+| `BETTER_AUTH_SECRET` | Vercel | At least 32 characters, a new value (`openssl rand -hex 32`). |
+| `BETTER_AUTH_URL` | Vercel | The same production origin as `WEB_ORIGIN`. |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Vercel | From the production OAuth app. |
+| `AI_GATEWAY_API_KEY`, `AI_GENERATION_ENABLED` | Vercel | Optional, see [Step 4](#step-4-ai-quiz-generation). |
+
+Never set `AUTH_DEV_LOGIN` or `RIUH_AI_FAKE` on a deployed environment. The auth module refuses to start with `AUTH_DEV_LOGIN=1` on Vercel production, and `RIUH_AI_FAKE` is ignored on Vercel.
+
+The origins must match exactly. `WEB_ORIGIN`, `BETTER_AUTH_URL` and the OAuth callback all have to use the same final domain, scheme included. A mismatch shows up as CORS errors on host actions or an OAuth `redirect_uri` error.
+
+Only the production domain is a supported web origin. Preview deployments are not wired to the game server or to OAuth.
+
+Moving the game server to an always-on host later needs no code change: deploy it there, then change `NEXT_PUBLIC_SERVER_URL` (and redeploy the web app) and `WEB_ORIGIN`.
+
+### Smoke test against production
+
+```bash
+PROD_URL=https://riuh-quiz.vercel.app npm run e2e:prod
+```
+
+Three tests: a guest game played to the podium over `wss://` (waiting out the "Waking the server…" screen if the server is asleep), signed-out host routes redirecting to sign-in, and no dev sign-in form on the live site. It passed 3 of 3 on a warm server (about 6 s) and after 17 minutes idle (36 s, with the "Waking the server…" screen showing).
+
+### Demo GIF
+
+`docs/demo.gif` is made by `scripts/record-demo.ts` (a Playwright run) and ffmpeg.
+
+## What broke and how it was fixed
+
+Taken from this repo's history.
+
+- **The default domain was taken.** On the first production deploy, `riuh.vercel.app` already belonged to an unrelated project, so Vercel gave the project a generated domain. `riuh-quiz.vercel.app` was added instead, and `WEB_ORIGIN`, `BETTER_AUTH_URL` and the OAuth callback had to be changed to match it exactly. This is why the origin rule is in the deploy section.
+- **A refreshed page fought itself.** When a player refreshed or opened a second tab, the server replaced the old socket, and the old page reconnected and replaced the new one, forever. The server now closes a replaced socket with code 4001, and the client treats that code as final and does not reconnect (`15762f4`).
+- **A deleted quiz lost its finished game.** If the host deleted a quiz while its game was running, saving the finished game failed on the missing quiz. The save now checks the quiz still exists and stores `quiz_id` as null if not; the quiz snapshot keeps the results readable (`a8a2144`).
+- **A missed map tile swapped in the fallback.** The map used one `error` handler, so a single tile that failed to load dropped the player to the lat/long inputs. Only a style failure is fatal now; source and tile errors are ignored (`e098bcc`).
+- **No minus key on iPhones.** `inputMode="decimal"` shows a keypad without `-`, so a number question with a negative range could not be answered. The attribute is now set only when the range starts at 0 or above (`e098bcc`).
+- **React 19 wiped the generate form on error.** A form `action` resets its uncontrolled fields after it runs, so a failed generation cleared the host's topic and settings. The form uses `onSubmit` instead (`c19096c`).
+- **The AI daily limit had a race to design out.** Counting today's rows and then inserting is two steps, so two simultaneous requests at 9 of 10 could both pass. `reserveGeneration` does both in one transaction guarded by `pg_advisory_xact_lock`, from its first version (see [Step 4](#daily-limits-and-the-kill-switch)). This one was caught in design, not in production.
+- **Page text could close its own fence.** Delimiters around the topic or page text only help if the input cannot contain them, so `<<<` and `>>>` in the input are replaced with look-alike characters (`0c22e2e`).
+
+## Keeping it at $0
+
+- **Vercel Hobby** hosts the web app. No paid add-ons.
+- **Render free web service** hosts the game server. It sleeps after about 15 minutes idle and takes about a minute to wake; the web app shows the "Waking the server…" screen meanwhile. Rooms live in memory, so a game cannot outlive a sleep or a deploy.
+- **Neon free** hosts Postgres. It scales to zero when idle, and the first query after that is a little slower.
+- AI generation runs on the gateway's free credit, see [Keeping the AI at $0](#keeping-the-ai-at-0).
+
 ## Scaling past one server
 
 Rooms live in the memory of one process, so today there is exactly one server. To go beyond that: route each room to one node (sticky rooms by code), and fan out room events between nodes with Redis pub/sub, keeping room state in Redis or rebuilding it from persisted data.
@@ -227,4 +296,4 @@ Rooms live in the memory of one process, so today there is exactly one server. T
 - ~~Persistence (Postgres) and GitHub auth, results pages~~ (step 2, done)
 - ~~More question types (number, map, order)~~ (step 3, done)
 - ~~AI quiz generation~~ (step 4, done)
-- Deploy (step 5): server on Render free tier, web on Vercel
+- ~~Deploy (step 5): server on Render free tier, web on Vercel~~ (step 5, done)
