@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: riuh-server
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci
+    startCommand: npm run start -w @riuh/server
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: DATABASE_URL
+        sync: false
+      - key: ROOM_SECRET
+        sync: false
+      - key: WEB_ORIGIN
+        sync: false
