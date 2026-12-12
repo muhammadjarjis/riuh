@@ -15,6 +15,13 @@
       "when": 1796987352767,
       "tag": "0001_reflective_sally_floyd",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797004964944,
+      "tag": "0002_military_warbound",
+      "breakpoints": true
     }
   ]
 }

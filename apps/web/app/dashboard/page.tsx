@@ -23,9 +23,14 @@ export default async function Dashboard() {
         </header>
 
         <section className="flex flex-col gap-4">
-          <Link href="/quizzes/new" className="btn btn-accent self-start text-xl">
-            New quiz
-          </Link>
+          <div className="flex flex-wrap gap-3">
+            <Link href="/quizzes/new" className="btn btn-accent text-xl">
+              New quiz
+            </Link>
+            <Link href="/quizzes/generate" className="btn text-xl">
+              Generate with AI
+            </Link>
+          </div>
           {quizzes.length === 0 && <p className="text-xl text-ink-soft">No quizzes yet. Make your first one.</p>}
           <ul className="flex flex-col gap-4">
             {quizzes.map((q) => (

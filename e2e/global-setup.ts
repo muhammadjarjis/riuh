@@ -5,7 +5,7 @@ import postgres from 'postgres';
 
 const ADMIN_URL = 'postgres://localhost:5432/postgres';
 const E2E_URL = 'postgres://localhost:5432/riuh_e2e';
-const TABLES = ['answers', 'game_players', 'games', 'questions', 'quizzes', 'session', 'account', 'verification', '"user"'];
+const TABLES = ['ai_generations', 'answers', 'game_players', 'games', 'questions', 'quizzes', 'session', 'account', 'verification', '"user"'];
 
 // Creates riuh_e2e if missing, migrates it and empties every table so each run starts clean.
 export default async function globalSetup() {

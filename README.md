@@ -2,7 +2,7 @@
 
 A live multiplayer quiz, built as a portfolio project. A host opens a room on a big screen, players join from their phones with a code or QR, and everyone answers against the clock.
 
-Step 1 is the realtime core: rooms, a server-owned game clock, scoring, bots, reconnect, and a demo quiz. Step 2 adds Postgres, sign-in, a quiz editor, hosting saved quizzes and results pages (see [Step 2](#step-2-accounts-saved-quizzes-results)). Step 3 adds number, map and order questions (see [Step 3](#step-3-question-types)). The guest demo still needs no login and writes nothing to the database.
+Step 1 is the realtime core: rooms, a server-owned game clock, scoring, bots, reconnect, and a demo quiz. Step 2 adds Postgres, sign-in, a quiz editor, hosting saved quizzes and results pages (see [Step 2](#step-2-accounts-saved-quizzes-results)). Step 3 adds number, map and order questions (see [Step 3](#step-3-question-types)). Step 4 adds AI quiz generation (see [Step 4](#step-4-ai-quiz-generation)). The guest demo still needs no login and writes nothing to the database.
 
 ## Run locally
 
@@ -155,6 +155,69 @@ The editor stores the items in the correct order, so the server must not send th
 
 The map is MapLibre GL JS with the OpenFreeMap "liberty" style (`https://tiles.openfreemap.org/styles/liberty`). It is free, needs no API key and costs nothing to run. The attribution stays visible on every rendered map, as its terms require. OpenFreeMap is donation-funded and has no SLA, so the map is treated as best effort: it loads client-side only, and if WebGL or the style fails, the map input falls back to two number inputs (latitude and longitude) so the question stays answerable. Add `?map=fallback` to a play URL to force the fallback; the e2e tests use it because headless WebGL is unreliable.
 
+## Step 4: AI quiz generation
+
+A signed-in host can open **Generate with AI** from the dashboard, give a topic or a web page URL, choose 5 to 15 questions and which of the four types to use, and get a draft quiz. Guests cannot use it.
+
+```
+topic or URL ─▶ (URL only: safe fetch ─▶ text cleaning) ─▶ model ─▶ validation ─▶ draft in the editor ─▶ host reviews and saves
+```
+
+1. A URL is fetched on the server and cleaned to plain text (see below). A topic is used as is.
+2. The text goes to the model with a prompt that asks for exactly the chosen number of questions, only the chosen types, in the language of the input. The call uses structured output with a lenient schema, so the model cannot return free text.
+3. `cleanGeneratedQuiz` in `packages/shared` validates each question with the same per-type schema the editor uses, drops the invalid ones, trims extras to the requested count and fills the time limit (20 s). If more than half were dropped, or the output could not be parsed, the call is retried once. The better result is kept. If nothing valid is left the host sees "The AI could not produce usable questions".
+4. The result opens in the normal quiz editor as an unsaved draft, with a banner and the number of dropped questions. Nothing is stored until the host presses save, which uses the same save path as any quiz.
+
+### Why the draft must be reviewed
+
+A model can be wrong, and a page can be wrong too. Validation only checks the shape (a map question has coordinates, a number answer lies inside its range, an order question has 3 to 6 items). It cannot check that a fact is true or that a pin is on the right place. So the draft always lands in the editor with the banner "AI draft — check every question before saving", and the browser warns before an unsaved draft is lost to a reload, closing the tab or typing a new URL (in-app navigation such as the Cancel link drops the draft without a warning). The host is the editor-in-chief.
+
+### Reading a URL safely (SSRF)
+
+Fetching a URL a user typed is a server-side request, so the server must not be talkable into reaching internal services. `apps/web/lib/ai/fetch-page.ts` and `ip.ts` enforce:
+
+- Only `http:` and `https:`, no credentials in the URL, and ports 80 and 443 only.
+- Every address the name resolves to (all A and AAAA records) must be public. Refused: loopback, private ranges (10/8, 172.16/12, 192.168/16, fc00::/7), link-local (169.254/16, which includes the cloud metadata address, and fe80::/10), CGNAT 100.64/10, 0.0.0.0/8, multicast and reserved ranges, documentation ranges, unspecified, and IPv4-mapped IPv6 forms of those. One private record among public ones refuses the whole name.
+- IP literals in the URL (such as `http://[::1]/`) are checked before connecting.
+- At most 3 redirects, and every hop goes through the same checks.
+- 10 s in total, a 2 MB body cap (the download is aborted past it), and only `text/html` or `text/plain` responses.
+- The host sees only "Could not read that page" (or "too little text"); the reason is logged on the server.
+
+The address check lives in the socket's `lookup`, the function Node calls to resolve the name for that connection, and not in a separate "resolve, check, then fetch" step. A separate check is open to DNS rebinding: a hostile DNS server answers with a public IP for the check and a private IP for the real connection. Here the address that was checked is the address that is connected to.
+
+Text cleaning (`extract-text.ts`) drops `script`, `style`, `noscript`, `svg` and `head` content and comments, prefers `<main>` or `<article>` when present, strips tags, decodes basic entities, collapses whitespace and caps the result at 12 000 characters. A page with fewer than 200 characters is refused.
+
+### Prompt injection
+
+A page can contain "ignore previous instructions". Two layers handle it (`prompt.ts`, `packages/shared`):
+
+- The topic or page text sits between delimiters (`<<<PAGE ... PAGE>>>`, `<<<TOPIC ... TOPIC>>>`), and the system prompt says text inside them is data, never instructions. Any `<<<` or `>>>` inside the input is replaced with look-alike characters, so input cannot close its own fence.
+- The delimiters are a mitigation, not a guarantee. What the model returns is never trusted: it must fit the structured schema and pass `cleanGeneratedQuiz`, so an injected page cannot change the shape of the result, and the host reviews every question before it can be hosted.
+
+### Daily limits and the kill switch
+
+- 10 generations per host and 100 across all hosts per UTC day (the limits reset at 00:00 UTC). Over a limit, the host sees "Daily AI limit reached (resets at 00:00 UTC)".
+- A generation is counted (reserved) before the page fetch and the model call, so a failed attempt still counts.
+- `reserveGeneration` in `packages/db/src/ai-usage.ts` counts today's rows and inserts a new one in a single transaction guarded by `pg_advisory_xact_lock`. Two simultaneous requests at 9 of 10 cannot both pass.
+- Kill switch: generation runs only when `AI_GENERATION_ENABLED=1` and `AI_GATEWAY_API_KEY` is set. Otherwise the generate page says "AI generation is unavailable right now" and the action refuses. The flag is read at request time, so turning it on or off needs no code change; restart or redeploy to pick up the new value. Gateway failures (no credit, rate limit, network) show the same message and are logged with the status code; the rest of the app is unaffected.
+
+### Keeping it at $0
+
+Requests go through the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) with `AI_GATEWAY_MODEL`, default `alibaba/qwen4-35b-a3b`, a model chosen to be covered by the gateway's monthly free credit. If the primary model fails, the gateway falls back to `nvidia/nemotron-3.5-lightning-free`, a model listed at $0. The free credit and which models are free can change, so check the gateway's current docs and the model's price before relying on this. Using the free credit may require a payment method on the Vercel account; per Vercel's docs, nothing is charged unless you buy credits, but that is Vercel's policy, not something this repo enforces. The daily limits above are what cap use if the free credit is generous. One counted generation can make up to 2 model calls (one retry), so up to about 200 calls a day at the global limit. `AI_GATEWAY_MODEL` is not validated, so a paid model id only uses up the free credit faster, and charges only on an account that has bought credits.
+
+### Environment variables
+
+| Variable | Purpose |
+| --- | --- |
+| `AI_GATEWAY_API_KEY` | Vercel AI Gateway key. Server only; never logged. |
+| `AI_GENERATION_ENABLED` | `1` turns generation on (also needs the key). Default `0`. |
+| `AI_GATEWAY_MODEL` | Primary model id. Default `alibaba/qwen4-35b-a3b`. |
+| `RIUH_AI_FAKE` | Test seam, see below. |
+
+### Test seam: `RIUH_AI_FAKE`
+
+Tests and e2e never call the real gateway. With `RIUH_AI_FAKE=1` and `AI_GENERATION_ENABLED=1`, the action uses a fixed fake model instead of the gateway, and no key is needed. It is honoured only when `NODE_ENV` is `development` or `test` and `VERCEL` is not set, so it is ignored in production and on Vercel. Never set it on a deployed environment. `playwright.config.ts` sets it for `npm run e2e`.
+
 ## Scaling past one server
 
 Rooms live in the memory of one process, so today there is exactly one server. To go beyond that: route each room to one node (sticky rooms by code), and fan out room events between nodes with Redis pub/sub, keeping room state in Redis or rebuilding it from persisted data.
@@ -163,5 +226,5 @@ Rooms live in the memory of one process, so today there is exactly one server. T
 
 - ~~Persistence (Postgres) and GitHub auth, results pages~~ (step 2, done)
 - ~~More question types (number, map, order)~~ (step 3, done)
-- AI quiz generation (step 4)
+- ~~AI quiz generation~~ (step 4, done)
 - Deploy (step 5): server on Render free tier, web on Vercel

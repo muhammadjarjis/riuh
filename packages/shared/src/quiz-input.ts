@@ -49,9 +49,11 @@ const orderQ = z
   })
   .refine((q) => new Set(q.items.map((i) => i.toLowerCase())).size === q.items.length, { path: ['items'] });
 
+export const questionSchema = z.discriminatedUnion('type', [multipleChoice, numberQ, mapQ, orderQ]);
+
 export const quizInputSchema = z.object({
   title: z.string().trim().min(1).max(80),
-  questions: z.array(z.discriminatedUnion('type', [multipleChoice, numberQ, mapQ, orderQ])).min(1).max(30),
+  questions: z.array(questionSchema).min(1).max(30),
 });
 
 export type QuizInput = Quiz;

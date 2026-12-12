@@ -8,6 +8,9 @@ const env = {
   BETTER_AUTH_URL: 'http://localhost:3000',
   AUTH_DEV_LOGIN: '1',
   WEB_ORIGIN: 'http://localhost:3000',
+  RIUH_AI_FAKE: '1',
+  AI_GENERATION_ENABLED: '1',
+  AI_GATEWAY_API_KEY: 'dummy-e2e-key',
 };
 
 export default defineConfig({
