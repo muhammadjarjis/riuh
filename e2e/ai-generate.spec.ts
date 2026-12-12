@@ -10,6 +10,19 @@ test('generate a quiz with AI, edit the draft, save it', async ({ page }) => {
 
   await page.getByRole('link', { name: 'Generate with AI' }).click();
   await page.waitForURL('**/quizzes/generate');
+  // A rejected request keeps what the host typed
+  await page.getByLabel('A web page').check();
+  await page.getByLabel('Page URL').fill('http://localhost/');
+  await page.getByLabel('Number of questions').fill('6');
+  await page.getByLabel('Map').uncheck();
+  await page.getByRole('button', { name: 'Generate quiz' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Could not read that page' })).toBeVisible();
+  await expect(page.getByLabel('Page URL')).toHaveValue('http://localhost/');
+  await expect(page.getByLabel('Number of questions')).toHaveValue('6');
+  await expect(page.getByLabel('Map')).not.toBeChecked();
+  await page.getByLabel('A topic').check();
+  await page.getByLabel('Map').check();
+
   await page.getByLabel('Topic', { exact: true }).fill('Volcanoes of Java');
   await page.getByLabel('Number of questions').fill('8');
   await page.getByRole('button', { name: 'Generate quiz' }).click();
