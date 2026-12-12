@@ -56,13 +56,14 @@ export const generateQuiz = async (
         system,
         prompt,
         output: Output.object({ schema: modelQuizSchema }),
+        timeout: 60_000, // a timeout throws a non-NoObject error, so it lands in the 'unavailable' path
         maxRetries: 0, // we own the single retry; SDK retries would re-hit 402/429 and burn quota
         ...(deps.fallbackModels?.length && { providerOptions: { gateway: { models: deps.fallbackModels } } }),
       });
       const { quiz, dropped } = cleanGeneratedQuiz(output, req);
       if (quiz) {
         if (!quiz.title) quiz.title = `Quiz about ${fallbackTitle}`.slice(0, 80).trim();
-        if (!best || dropped < best.dropped) best = { quiz, dropped };
+        if (!best || quiz.questions.length > best.quiz.questions.length || (quiz.questions.length === best.quiz.questions.length && dropped < best.dropped)) best = { quiz, dropped };
       }
       if (quiz && dropped <= output.questions.length / 2) break; // else retry once
     } catch (e) {

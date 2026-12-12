@@ -1,4 +1,4 @@
-import { APICallError } from '@ai-sdk/provider';
+import { APICallError } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { describe, expect, it, vi } from 'vitest';
 import type { GenerateRequest } from '@riuh/shared';
@@ -47,6 +47,24 @@ describe('generateQuiz', () => {
     expect(m.doGenerateCalls).toHaveLength(2);
     expect(r).toMatchObject({ dropped: 3 });
     expect(r.quiz.questions).toHaveLength(1);
+  });
+
+  it('prefers the attempt with more kept questions over fewer dropped', async () => {
+    const m = mockOf(
+      () => reply('T', [...[1, 2, 3, 4, 5, 6].map(good), ...[1, 2, 3, 4, 5, 6, 7].map(bad)]), // 7 of 13 dropped: retries
+      () => reply('T', [good(1), good(2)]),
+    );
+    const r = await generateQuiz({ ...req, count: 8 }, { model: m });
+    expect(m.doGenerateCalls).toHaveLength(2);
+    expect(r.quiz.questions).toHaveLength(6);
+  });
+
+  it('sets a timeout signal and maps an abort to unavailable', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const m = mockOf(() => { throw new DOMException('timed out', 'TimeoutError'); });
+    await expect(generateQuiz(req, { model: m })).rejects.toMatchObject({ kind: 'unavailable' });
+    expect(m.doGenerateCalls[0].abortSignal).toBeDefined();
+    spy.mockRestore();
   });
 
   it('retries once on unparsable output, then succeeds', async () => {

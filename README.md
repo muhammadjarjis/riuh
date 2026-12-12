@@ -170,7 +170,7 @@ topic or URL ─▶ (URL only: safe fetch ─▶ text cleaning) ─▶ model ─
 
 ### Why the draft must be reviewed
 
-A model can be wrong, and a page can be wrong too. Validation only checks the shape (a map question has coordinates, a number answer lies inside its range, an order question has 3 to 6 items). It cannot check that a fact is true or that a pin is on the right place. So the draft always lands in the editor with the banner "AI draft — check every question before saving", and the browser warns before leaving the page with an unsaved draft. The host is the editor-in-chief.
+A model can be wrong, and a page can be wrong too. Validation only checks the shape (a map question has coordinates, a number answer lies inside its range, an order question has 3 to 6 items). It cannot check that a fact is true or that a pin is on the right place. So the draft always lands in the editor with the banner "AI draft — check every question before saving", and the browser warns before an unsaved draft is lost to a reload, closing the tab or typing a new URL (in-app navigation such as the Cancel link drops the draft without a warning). The host is the editor-in-chief.
 
 ### Reading a URL safely (SSRF)
 
@@ -199,11 +199,11 @@ A page can contain "ignore previous instructions". Two layers handle it (`prompt
 - 10 generations per host and 100 across all hosts per UTC day (the limits reset at 00:00 UTC). Over a limit, the host sees "Daily AI limit reached (resets at 00:00 UTC)".
 - A generation is counted (reserved) before the page fetch and the model call, so a failed attempt still counts.
 - `reserveGeneration` in `packages/db/src/ai-usage.ts` counts today's rows and inserts a new one in a single transaction guarded by `pg_advisory_xact_lock`. Two simultaneous requests at 9 of 10 cannot both pass.
-- Kill switch: generation runs only when `AI_GENERATION_ENABLED=1` and `AI_GATEWAY_API_KEY` is set. Otherwise the generate page says "AI generation is unavailable right now" and the action refuses. The flag is read on each request, so flipping it needs no rebuild. Gateway failures (no credit, rate limit, network) show the same message and are logged with the status code; the rest of the app is unaffected.
+- Kill switch: generation runs only when `AI_GENERATION_ENABLED=1` and `AI_GATEWAY_API_KEY` is set. Otherwise the generate page says "AI generation is unavailable right now" and the action refuses. The flag is read at request time, so turning it on or off needs no code change; restart or redeploy to pick up the new value. Gateway failures (no credit, rate limit, network) show the same message and are logged with the status code; the rest of the app is unaffected.
 
 ### Keeping it at $0
 
-Requests go through the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) with `AI_GATEWAY_MODEL`, default `alibaba/qwen4-35b-a3b`, a model chosen to be covered by the gateway's monthly free credit. If the primary model fails, the gateway falls back to `nvidia/nemotron-3.5-lightning-free`, a model listed at $0. The free credit and which models are free can change, so check the gateway's current docs and the model's price before relying on this. Using the free credit may require a payment method on the Vercel account; per Vercel's docs, nothing is charged unless you buy credits, but that is Vercel's policy, not something this repo enforces. The daily limits above are what cap use if the free credit is generous.
+Requests go through the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) with `AI_GATEWAY_MODEL`, default `alibaba/qwen4-35b-a3b`, a model chosen to be covered by the gateway's monthly free credit. If the primary model fails, the gateway falls back to `nvidia/nemotron-3.5-lightning-free`, a model listed at $0. The free credit and which models are free can change, so check the gateway's current docs and the model's price before relying on this. Using the free credit may require a payment method on the Vercel account; per Vercel's docs, nothing is charged unless you buy credits, but that is Vercel's policy, not something this repo enforces. The daily limits above are what cap use if the free credit is generous. One counted generation can make up to 2 model calls (one retry), so up to about 200 calls a day at the global limit. `AI_GATEWAY_MODEL` is not validated, so a paid model id only uses up the free credit faster, and charges only on an account that has bought credits.
 
 ### Environment variables
 
