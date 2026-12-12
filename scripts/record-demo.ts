@@ -2,11 +2,13 @@
 // Run: PROD_URL=https://... npx tsx scripts/record-demo.ts   (not part of npm test / e2e)
 import { chromium, expect, type Page } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { demoQuiz } from '@riuh/shared';
 
 const base = process.env.PROD_URL;
 if (!base) throw new Error('Set PROD_URL');
-const OUT = process.env.DEMO_OUT ?? '/private/tmp/claude-501/s/793318868172/scratchpad/demo';
+const OUT = process.env.DEMO_OUT ?? join(tmpdir(), 'riuh-demo');
 const WAKE = 120_000;
 const pause = (p: Page, ms: number) => p.waitForTimeout(ms);
 

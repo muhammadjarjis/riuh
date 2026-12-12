@@ -46,7 +46,7 @@ test('guest demo plays to the podium', async ({ browser }) => {
   }
 
   await expect(host.getByRole('heading', { name: 'Podium' })).toBeVisible();
-  await expect(player.getByText(/^You finished #\d$/)).toBeVisible();
+  await expect(player.getByText(/^You finished #\d+$/)).toBeVisible();
 });
 
 test('signed-out host routes go to sign-in', async ({ page }) => {

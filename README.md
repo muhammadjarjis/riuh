@@ -231,7 +231,7 @@ Riuh runs at $0: web on Vercel Hobby, the game server on Render's free web servi
 Do it in this order, because the web build inlines `NEXT_PUBLIC_SERVER_URL`:
 
 1. **Neon.** Create a project in `ap-southeast-1`. Keep two connection strings: the direct one (for the game server and migrations) and the pooled one with `-pooler` in the host (for Vercel). Run the migrations once against the direct URL: `DATABASE_URL=<direct url> npm run db:migrate`.
-2. **Render.** New web service from this repo, free plan, Singapore, Node 24. `render.yaml` holds the settings (build `npm ci`, start `npm run start -w @riuh/server`, health check `/health`). Use it as a Blueprint, or enter the same values by hand: the live service was created by hand, because Render asked for a card for the Blueprint flow. Even the free instance needs a card on file to verify the account (a temporary $1 authorization, not a charge). Set `DATABASE_URL`, `ROOM_SECRET` and `WEB_ORIGIN` (step 4 gives the final value; set it then). Note the service URL.
+2. **Render.** New web service from this repo, free plan, Singapore, Node 24. `render.yaml` holds the settings (build `npm ci`, start `npm run start -w @riuh/server`, health check `/health`). Render asks for a card on file even for the free instance (a temporary $1 authorization, not a charge). The live service was created by hand with the same values as `render.yaml`, which also works as a Blueprint. Set `DATABASE_URL`, `ROOM_SECRET` and `WEB_ORIGIN` (step 4 gives the final value; set it then). Note the service URL.
 3. **Vercel.** Import the repo and set **Root Directory** to `apps/web`. Set the variables below, with `NEXT_PUBLIC_SERVER_URL` set to the Render URL, then deploy. Changing `NEXT_PUBLIC_SERVER_URL` later needs a redeploy, not just a restart.
 4. **GitHub OAuth app.** Create a separate OAuth app for production (do not reuse the local one) with callback `https://<your domain>/api/auth/callback/github`. Put its id and secret on Vercel. Then set Render's `WEB_ORIGIN` and Vercel's `BETTER_AUTH_URL` to your final production URL and redeploy both.
 
@@ -265,13 +265,23 @@ Three tests: a guest game played to the podium over `wss://` (waiting out the "W
 
 ### Demo GIF
 
-`docs/demo.gif` is made by `scripts/record-demo.ts` (a Playwright run) and ffmpeg.
+`docs/demo.gif` is made in two steps. Record a game against production with Playwright (writes host and player `.webm` files into `DEMO_OUT`, default `$TMPDIR/riuh-demo`):
+
+```bash
+PROD_URL=https://riuh-quiz.vercel.app npx tsx scripts/record-demo.ts
+```
+
+Then cut it with ffmpeg: `scripts/make-gif.sh` trims six segments (the `segs` list in the script, picked by hand from the recording), puts host and player side by side, and writes a 12 fps, 960 px wide GIF using a two-pass palette (`palettegen`, then `paletteuse`). It reads `DEMO_OUT` and writes `$DEMO_OUT/out.gif`.
+
+```bash
+DEMO_OUT=<same dir> scripts/make-gif.sh
+```
 
 ## What broke and how it was fixed
 
-Taken from this repo's history.
+Taken from this repo's history and the deploy log.
 
-- **The default domain was taken.** On the first production deploy, `riuh.vercel.app` already belonged to an unrelated project, so Vercel gave the project a generated domain. `riuh-quiz.vercel.app` was added instead, and `WEB_ORIGIN`, `BETTER_AUTH_URL` and the OAuth callback had to be changed to match it exactly. This is why the origin rule is in the deploy section.
+- **The default domain was taken.** `riuh.vercel.app` was already taken by an unrelated project, so `riuh-quiz.vercel.app` was added (the generated domain 308-redirects to it). Render's `WEB_ORIGIN`, set provisionally to the old name, had to be changed, and the OAuth app and `BETTER_AUTH_URL` were created against the new domain. Lesson: every origin must match the final domain exactly.
 - **A refreshed page fought itself.** When a player refreshed or opened a second tab, the server replaced the old socket, and the old page reconnected and replaced the new one, forever. The server now closes a replaced socket with code 4001, and the client treats that code as final and does not reconnect (`15762f4`).
 - **A deleted quiz lost its finished game.** If the host deleted a quiz while its game was running, saving the finished game failed on the missing quiz. The save now checks the quiz still exists and stores `quiz_id` as null if not; the quiz snapshot keeps the results readable (`a8a2144`).
 - **A missed map tile swapped in the fallback.** The map used one `error` handler, so a single tile that failed to load dropped the player to the lat/long inputs. Only a style failure is fatal now; source and tile errors are ignored (`e098bcc`).
