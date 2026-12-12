@@ -29,7 +29,7 @@ const TYPE_LABELS: Record<Question['type'], string> = {
   order: 'Order',
 };
 
-export function QuizEditor({ id, initial }: { id: string | null; initial: Quiz }) {
+export function QuizEditor({ id, initial, draftNotice }: { id: string | null; initial: Quiz; draftNotice?: { dropped: number } }) {
   const router = useRouter();
   const [quiz, setQuiz] = useState(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -56,6 +56,12 @@ export function QuizEditor({ id, initial }: { id: string | null; initial: Quiz }
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-6 sm:p-8">
       <h1 className="font-display text-5xl font-extrabold">{id ? 'Edit quiz' : 'New quiz'}</h1>
+      {draftNotice && (
+        <p role="status" className="border-[3px] border-ink border-l-8 border-l-accent bg-paper-deep p-3 font-semibold">
+          AI draft — check every question before saving.
+          {draftNotice.dropped > 0 && ` ${draftNotice.dropped} ${draftNotice.dropped === 1 ? 'question was' : 'questions were'} dropped.`}
+        </p>
+      )}
       {err('')}
 
       <label className="flex flex-col gap-1 text-lg font-bold">
