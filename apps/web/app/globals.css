@@ -52,6 +52,8 @@ body {
 .btn:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn-accent { background: var(--accent); color: var(--ink); }
+/* The chosen answer stays bright and pressed while the other options fade. */
+.btn[aria-pressed="true"]:disabled { opacity: 1; transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
 
 @keyframes grow { from { transform: scaleX(0); } }
 .bar-grow {

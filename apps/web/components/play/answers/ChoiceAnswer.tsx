@@ -22,7 +22,8 @@ export function ChoiceAnswer({
             onClick={() => onAnswer(i)}
           >
             <OptionBadge index={i} />
-            {opt}
+            <span className="flex-1">{opt}</span>
+            {chosen === i && <span className="px-2 font-display text-2xl font-extrabold" aria-hidden>✓</span>}
           </button>
         </li>
       ))}
